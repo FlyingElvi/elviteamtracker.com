@@ -616,7 +616,7 @@ function signAction(aBox, aNote) {
     if (view.face === 'front') paint(false);
   };
   const inkOf = () => st.inks.find((i) => i.id === ink) ?? st.inks[0];
-  const look = (aMode, aD) => ({ mode: aMode, d: aD, color: inkOf().color, shadow: inkOf().shadow });
+  const look = (aMode, aD) => ({ mode: aMode, d: aD, color: inkOf().color, shadow: inkOf().shadow, outline: inkOf().outline });
 
   // ── closed: one line and a button ──
   const closed = () => {

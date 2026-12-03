@@ -598,7 +598,7 @@ function signAction(aBox, aNote) {
   let st = null;              // GET /me/signature
   let mode = 'type';          // 'type' | 'draw'
   let style = null;
-  let ink = 'silver';
+  let ink = 'ink'; // black by default: the Sharpie (Dec 3, elvis)
   let number = null;
   let strokes = [];           // [[x, y, x, y, ...]] in box units
   // What the server holds -- never a preview left on the card by an editor
@@ -664,7 +664,7 @@ function signAction(aBox, aNote) {
     number = st.number ?? null;
     const cur = st.current;
     if (cur) {
-      ink = cur.ink ?? 'silver';
+      ink = cur.ink ?? 'ink';
       if (cur.mode === 'stroke') mode = 'draw';
       else { mode = 'type'; style = cur.style; }
     }

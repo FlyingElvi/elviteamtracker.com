@@ -585,7 +585,9 @@ async function duelAction(aBox) {
 }
 
 /**
- * Card: sign it (Dec 3, elvis). YOUR card only, so no approval: a typed
+ * Card: Personalize your card (Dec 3, elvis) -- THE place for the card's
+ * customizations to come (unlocks after N challenges, etc.). First: sign
+ * it. YOUR card only, so no approval: a typed
  * autograph (your gamertag in one of six script fonts -- the server turns
  * it into outlines) or one drawn with a finger. Every pick previews on the
  * card above; Save keeps it, Cancel puts the card back.
@@ -637,9 +639,9 @@ function signAction(aBox, aNote) {
       });
       row.append(off);
     }
-    panel(aBox, 'Sign your card', saved
-      ? 'Your autograph is on your card, on Discord and on the web.'
-      : 'Put your autograph across your card: pick a style or draw it yourself.', row, msg);
+    panel(aBox, 'Personalize your card', saved
+      ? 'Signed: your autograph replaces the name on your card, on Discord and on the web.'
+      : 'Make it yours. Sign it: pick a style or draw your autograph — it replaces the name on your card.', row, msg);
   };
 
   async function load() {
@@ -829,7 +831,7 @@ function signAction(aBox, aNote) {
     actions.className = 'sig-row';
     actions.append(ok, cancel);
 
-    panel(aBox, 'Sign your card', mode === 'draw'
+    panel(aBox, 'Personalize your card', mode === 'draw'
       ? 'Sign in the box with your finger or your mouse — it previews on your card.'
       : 'Your gamertag in the style you pick — it previews on your card.', tabs, inks, body, actions, msg);
   }

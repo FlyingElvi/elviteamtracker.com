@@ -323,3 +323,13 @@ html.app .home-log { order: 3; }
 .sig-styles button:focus-visible { outline: 2px solid var(--accent); }
 .sig-styles svg { display: block; width: 100%; height: auto; }
 .sig-pad { display: block; width: 100%; max-width: 460px; aspect-ratio: 10 / 3; border-radius: 10px; border: 1px dashed var(--line); background: #2B2D31; touch-action: none; cursor: crosshair; }
+/* Upload (Dec 3): the drop zone shows the ink found, in the ink's colour. */
+.sig-drop { position: relative; max-width: 460px; aspect-ratio: 10 / 3; border-radius: 10px; border: 1px dashed var(--line); background: #2B2D31; cursor: pointer; }
+.sig-drop.light { background: #ECEAE3; }
+.sig-drop.over { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.sig-drop:focus-visible { outline: 2px solid var(--accent); }
+.sig-drop canvas { display: block; width: 100%; height: 100%; }
+.sig-drop p[hidden] { display: none; }
+.sig-drop p { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; padding: 0 16px; text-align: center; font-size: 14px; color: #8A8D96; }
+.sig-numrow input[type="range"] { flex: 1; max-width: 220px; }
+.sig-tabs { flex-wrap: wrap; }

@@ -584,6 +584,78 @@ async function duelAction(aBox) {
     + 'a third one makes it a truel. Or dare them to repeat one of your feats.', form);
 }
 
+/** The Upload tab's Ctrl+V listener (one at a time). */
+let sigPaste = null;
+
+/**
+ * An uploaded picture's ink as a black-on-white mask fitted into the
+ * signature box (Dec 3). A transparent PNG: the ink is what is not
+ * transparent. Else the background is the border's median brightness and the
+ * ink what differs from it by more than aThr. Cropped to the ink, scaled to
+ * fit 1000 x 300.
+ *
+ * @returns {{canvas: HTMLCanvasElement, alpha: boolean}}
+ */
+function maskOf(anImg, aThr) {
+  const SIG = cardJs.SIG;
+  const k = Math.min(1, 1600 / Math.max(anImg.naturalWidth, anImg.naturalHeight));
+  const W = Math.max(1, Math.round(anImg.naturalWidth * k));
+  const H = Math.max(1, Math.round(anImg.naturalHeight * k));
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(anImg, 0, 0, W, H);
+  const px = g.getImageData(0, 0, W, H).data;
+  const lum = (i) => (px[i] * 299 + px[i + 1] * 587 + px[i + 2] * 114) / 1000;
+  let clear = 0;
+  for (let i = 3; i < px.length; i += 4) if (px[i] < 128) clear++;
+  const alpha = clear > (W * H) / 20;
+  let bg = 0;
+  if (!alpha) {
+    const edge = [];
+    for (let x = 0; x < W; x += 2) edge.push(lum(x * 4), lum(((H - 1) * W + x) * 4));
+    for (let y = 0; y < H; y += 2) edge.push(lum(y * W * 4), lum((y * W + W - 1) * 4));
+    edge.sort((a, b) => a - b);
+    bg = edge[edge.length >> 1];
+  }
+  const ink = new Uint8Array(W * H);
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (px[i + 3] < 128 || (!alpha && Math.abs(lum(i) - bg) <= aThr)) continue;
+      ink[y * W + x] = 1;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < 0) throw new Error('No signature found in that picture — try the sensitivity, or a plainer background.');
+  const cw = x1 - x0 + 1;
+  const ch = y1 - y0 + 1;
+  const s = Math.min(SIG.w / cw, SIG.h / ch);
+  const mw = Math.max(2, Math.round(cw * s));
+  const mh = Math.max(2, Math.round(ch * s));
+  const m = document.createElement('canvas');
+  m.width = mw;
+  m.height = mh;
+  const mg = m.getContext('2d');
+  const out = mg.createImageData(mw, mh);
+  for (let y = 0; y < mh; y++) {
+    const sy = y0 + Math.min(ch - 1, Math.floor(y / s));
+    for (let x = 0; x < mw; x++) {
+      const sx = x0 + Math.min(cw - 1, Math.floor(x / s));
+      const v = ink[sy * W + sx] ? 0 : 255;
+      const o = (y * mw + x) * 4;
+      out.data[o] = v; out.data[o + 1] = v; out.data[o + 2] = v; out.data[o + 3] = 255;
+    }
+  }
+  mg.putImageData(out, 0, 0);
+  return { canvas: m, alpha };
+}
+
 /**
  * Card: Personalize your card (Dec 3, elvis) -- THE place for the card's
  * customizations to come (unlocks after N challenges, etc.). First: sign
@@ -601,6 +673,8 @@ function signAction(aBox, aNote) {
   let ink = 'ink'; // black by default: the Sharpie (Dec 3, elvis)
   let number = null;
   let strokes = [];           // [[x, y, x, y, ...]] in box units
+  // Upload (Dec 3): the picture, the sensitivity, the mask sent, its outlines.
+  const up = { img: null, thr: 60, alpha: false, mask: null, d: null, ticket: 0 };
   // What the server holds -- never a preview left on the card by an editor
   // abandoned on another face (drawAction puts it back).
   if (view.sigSaved === undefined) view.sigSaved = view.p.signature ?? null;
@@ -666,6 +740,7 @@ function signAction(aBox, aNote) {
     if (cur) {
       ink = cur.ink ?? 'ink';
       if (cur.mode === 'stroke') mode = 'draw';
+      else if (!cur.style) mode = 'upload';
       else { mode = 'type'; style = cur.style; }
     }
     style = style ?? st.styles[0].id;
@@ -677,7 +752,7 @@ function signAction(aBox, aNote) {
   function editor() {
     const tabs = document.createElement('div');
     tabs.className = 'sig-tabs';
-    for (const [id, label] of [['type', 'Generated'], ['draw', 'Draw it']]) {
+    for (const [id, label] of [['type', 'Generated'], ['draw', 'Draw it'], ['upload', 'Upload']]) {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = label;
@@ -745,6 +820,8 @@ function signAction(aBox, aNote) {
       };
       drawStyles();
       body.append(numRow, grid);
+    } else if (mode === 'upload') {
+      uploadBody(body);
     } else {
       // The pad: the box's own shape, a jersey-dark ground so silver reads.
       const pad = document.createElement('canvas');
@@ -818,6 +895,9 @@ function signAction(aBox, aNote) {
       if (mode === 'draw') {
         if (!strokes.length) { tell('Draw your signature in the box first.', true); return; }
         save({ kind: 'draw', ink, strokes }, ok);
+      } else if (mode === 'upload') {
+        if (!up.mask) { tell('Pick, paste or drop a picture of your signature first.', true); return; }
+        save({ kind: 'upload', ink, mask: up.mask }, ok);
       } else {
         save({ kind: 'type', ink, style, number }, ok);
       }
@@ -831,9 +911,147 @@ function signAction(aBox, aNote) {
     actions.className = 'sig-row';
     actions.append(ok, cancel);
 
-    panel(aBox, 'Personalize your card', mode === 'draw'
-      ? 'Sign in the box with your finger or your mouse — it previews on your card.'
-      : 'Your gamertag in the style you pick — it previews on your card.', tabs, inks, body, actions, msg);
+    panel(aBox, 'Personalize your card', {
+      draw: 'Sign in the box with your finger or your mouse — it previews on your card.',
+      upload: 'A picture of your signature (an AI one works) on a plain background — it previews on your card.',
+    }[mode] ?? 'Your gamertag in the style you pick — it previews on your card.', tabs, inks, body, actions, msg);
+  }
+
+  // ── Upload (Dec 3, elvis): a picture -> its ink as a mask -> outlines ──
+  // The page finds the ink (transparent PNG: what is not transparent; else
+  // what stands out from the border's colour, by the sensitivity), crops it,
+  // fits it into the signature box and sends that black-on-white mask; the
+  // server traces it (/me/signature/trace for the preview). No picture kept.
+  function uploadBody(aBody) {
+    const drop = document.createElement('div');
+    drop.className = 'sig-drop';
+    drop.classList.toggle('light', ink === 'ink');
+    drop.tabIndex = 0;
+    const shown = document.createElement('canvas');
+    shown.width = SIG.w;
+    shown.height = SIG.h;
+    const hint = document.createElement('p');
+    hint.textContent = 'Paste it (Ctrl+V), drop it here, or choose a picture';
+    drop.append(shown, hint);
+    const file = document.createElement('input');
+    file.type = 'file';
+    file.accept = 'image/*';
+    file.hidden = true;
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'btn';
+    pick.textContent = 'Choose a picture';
+    pick.addEventListener('click', () => file.click());
+    drop.addEventListener('click', () => file.click());
+    const range = document.createElement('input');
+    range.type = 'range';
+    range.min = '15';
+    range.max = '180';
+    range.value = String(up.thr);
+    range.setAttribute('aria-label', 'Sensitivity');
+    const rangeRow = document.createElement('label');
+    rangeRow.className = 'sig-numrow';
+    rangeRow.append('Sensitivity ', range);
+    const tools = document.createElement('div');
+    tools.className = 'sig-row';
+    tools.append(pick);
+
+    const show = () => {
+      const g = shown.getContext('2d');
+      g.clearRect(0, 0, SIG.w, SIG.h);
+      hint.hidden = !!up.img;
+      rangeRow.hidden = !up.img || up.alpha;
+      if (!up.maskCanvas) return;
+      // The mask in the ink's colour, centred in the box like the card.
+      const m = up.maskCanvas;
+      const tint = document.createElement('canvas');
+      tint.width = m.width;
+      tint.height = m.height;
+      const t = tint.getContext('2d');
+      t.drawImage(m, 0, 0);
+      const px = t.getImageData(0, 0, m.width, m.height);
+      const [r, gg, b] = [1, 3, 5].map((i) => parseInt(inkOf().color.slice(i, i + 2), 16));
+      for (let i = 0; i < px.data.length; i += 4) {
+        const on = px.data[i] < 128;
+        px.data[i] = r; px.data[i + 1] = gg; px.data[i + 2] = b; px.data[i + 3] = on ? 255 : 0;
+      }
+      t.putImageData(px, 0, 0);
+      g.drawImage(tint, (SIG.w - m.width) / 2, (SIG.h - m.height) / 2);
+    };
+
+    const process = async () => {
+      if (!up.img) return;
+      let made;
+      try {
+        made = maskOf(up.img, up.thr);
+      } catch (anErr) {
+        up.mask = null;
+        up.maskCanvas = null;
+        show();
+        tell(anErr.message, true);
+        return;
+      }
+      up.alpha = made.alpha;
+      up.maskCanvas = made.canvas;
+      up.mask = made.canvas.toDataURL('image/png');
+      show();
+      const mine = ++up.ticket;
+      tell('Tracing…');
+      try {
+        const r = await fetch(`${API}/me/signature/trace`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', 'X-ETT': '1' },
+          body: JSON.stringify({ mask: up.mask }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (mine !== up.ticket) return;
+        if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+        up.d = j.d;
+        preview(look('fill', j.d));
+        tell('');
+      } catch (anErr) {
+        if (mine !== up.ticket) return;
+        tell(anErr.message || 'Couldn\'t read that picture — try another one.', true);
+      }
+    };
+
+    const take = (aBlob) => {
+      if (!aBlob || !aBlob.type.startsWith('image/')) { tell('That isn\'t a picture.', true); return; }
+      if (aBlob.size > 15 * 1024 * 1024) { tell('That picture is too big (15 MB max).', true); return; }
+      const img = new Image();
+      const url = URL.createObjectURL(aBlob);
+      img.onload = () => { URL.revokeObjectURL(url); up.img = img; process(); };
+      img.onerror = () => { URL.revokeObjectURL(url); tell('Couldn\'t open that picture.', true); };
+      img.src = url;
+    };
+    file.addEventListener('change', () => take(file.files[0]));
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('over');
+      take(e.dataTransfer.files[0]);
+    });
+    // Ctrl+V anywhere while this tab is open (one listener, replaced each time).
+    if (sigPaste) document.removeEventListener('paste', sigPaste);
+    sigPaste = (e) => {
+      if (!drop.isConnected) { document.removeEventListener('paste', sigPaste); sigPaste = null; return; }
+      const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'));
+      if (!item) return;
+      e.preventDefault();
+      take(item.getAsFile());
+    };
+    document.addEventListener('paste', sigPaste);
+    let wait;
+    range.addEventListener('input', () => {
+      up.thr = Number(range.value);
+      clearTimeout(wait);
+      wait = setTimeout(process, 350);
+    });
+    aBody.append(drop, file, tools, rangeRow);
+    show();
+    if (up.d) preview(look('fill', up.d));
   }
 
   async function save(aBody, aBtn) {

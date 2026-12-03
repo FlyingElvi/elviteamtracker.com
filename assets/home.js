@@ -392,12 +392,16 @@ async function drawAction(aForce) {
   const face = view.face;
   if (!aForce && box.dataset.face === face) return;
   box.dataset.face = face;
+  // A signature previewed then left for another face: the saved one again.
+  if (face !== 'front' && view.sigSaved !== undefined) view.p.signature = view.sigSaved;
   if (face === 'quests') {
     await questAction(box);
   } else if (face === 'clubs') {
     clubAction(box);
   } else if (face === 'duels') {
     await duelAction(box);
+  } else if (face === 'front' && cardJs.signature) {
+    signAction(box);
   } else {
     box.hidden = true;
     box.replaceChildren();
@@ -578,6 +582,288 @@ async function duelAction(aBox) {
   });
   panel(aBox, 'Challenge someone', 'A duel between Furballs: pick the stat and the window, name your opponent — '
     + 'a third one makes it a truel. Or dare them to repeat one of your feats.', form);
+}
+
+/**
+ * Card: sign it (Dec 3, elvis). YOUR card only, so no approval: a typed
+ * autograph (your gamertag in one of six script fonts -- the server turns
+ * it into outlines) or one drawn with a finger. Every pick previews on the
+ * card above; Save keeps it, Cancel puts the card back.
+ */
+function signAction(aBox, aNote) {
+  const SIG = cardJs.SIG;
+  const svgOf = cardJs.signature;
+  let st = null;              // GET /me/signature
+  let mode = 'type';          // 'type' | 'draw'
+  let style = null;
+  let ink = 'silver';
+  let number = null;
+  let strokes = [];           // [[x, y, x, y, ...]] in box units
+  // What the server holds -- never a preview left on the card by an editor
+  // abandoned on another face (drawAction puts it back).
+  if (view.sigSaved === undefined) view.sigSaved = view.p.signature ?? null;
+  const saved = view.sigSaved;
+
+  const msg = document.createElement('p');
+  msg.className = 'home-msg';
+  msg.setAttribute('role', 'status');
+  const tell = (aText, aBad) => { msg.textContent = aText; msg.classList.toggle('bad', !!aBad); };
+
+  const preview = (aSig) => {
+    view.p.signature = aSig;
+    if (view.face === 'front') paint(false);
+  };
+  const inkOf = () => st.inks.find((i) => i.id === ink) ?? st.inks[0];
+  const look = (aMode, aD) => ({ mode: aMode, d: aD, color: inkOf().color, shadow: inkOf().shadow });
+
+  // ── closed: one line and a button ──
+  const closed = () => {
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'btn btn-primary';
+    go.textContent = saved ? '✍️ Re-sign' : '✍️ Sign it';
+    go.addEventListener('click', open);
+    const row = document.createElement('div');
+    row.className = 'sig-row';
+    row.append(go);
+    if (saved) {
+      const off = document.createElement('button');
+      off.type = 'button';
+      off.className = 'btn';
+      off.textContent = 'Remove signature';
+      off.addEventListener('click', async () => {
+        if (!confirm('Remove the signature from your card?')) return;
+        await save({ kind: 'none' }, off);
+      });
+      row.append(off);
+    }
+    panel(aBox, 'Sign your card', saved
+      ? 'Your autograph is on your card, on Discord and on the web.'
+      : 'Put your autograph across your card: pick a style or draw it yourself.', row, msg);
+  };
+
+  async function load() {
+    const q = number === undefined ? '' : `?number=${number ?? ''}`;
+    const r = await fetch(`${API}/me/signature${q}`, { credentials: 'include', cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  }
+
+  async function open() {
+    tell('One moment…');
+    try {
+      number = undefined; // the saved one, first time
+      st = await load();
+    } catch (anErr) {
+      tell(anErr.message || 'Couldn\'t load that — try again in a minute.', true);
+      return;
+    }
+    number = st.number ?? null;
+    const cur = st.current;
+    if (cur) {
+      ink = cur.ink ?? 'silver';
+      if (cur.mode === 'stroke') mode = 'draw';
+      else { mode = 'type'; style = cur.style; }
+    }
+    style = style ?? st.styles[0].id;
+    tell('');
+    editor();
+  }
+
+  // ── the editor ──
+  function editor() {
+    const tabs = document.createElement('div');
+    tabs.className = 'sig-tabs';
+    for (const [id, label] of [['type', 'Generated'], ['draw', 'Draw it']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.setAttribute('aria-pressed', String(mode === id));
+      b.addEventListener('click', () => { mode = id; editor(); });
+      tabs.append(b);
+    }
+
+    const inks = document.createElement('div');
+    inks.className = 'sig-inks';
+    for (const i of st.inks) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.title = i.id;
+      b.setAttribute('aria-label', `${i.id} ink`);
+      b.setAttribute('aria-pressed', String(ink === i.id));
+      b.style.background = i.color;
+      b.addEventListener('click', () => { ink = i.id; editor(); });
+      inks.append(b);
+    }
+
+    const body = document.createElement('div');
+    if (mode === 'type') {
+      const num = document.createElement('input');
+      num.type = 'number';
+      num.min = '0';
+      num.max = '99';
+      num.inputMode = 'numeric';
+      num.placeholder = '#';
+      num.value = number ?? '';
+      num.className = 'sig-num';
+      num.setAttribute('aria-label', 'Your number (optional)');
+      let wait;
+      num.addEventListener('input', () => {
+        clearTimeout(wait);
+        wait = setTimeout(async () => {
+          const v = num.value.trim();
+          const n = v === '' ? null : Math.max(0, Math.min(99, parseInt(v, 10)));
+          if (Number.isNaN(n)) return;
+          number = n;
+          try {
+            st = { ...st, ...(await load()) };
+            drawStyles();
+          } catch { /* the old previews stay */ }
+        }, 400);
+      });
+      const numRow = document.createElement('label');
+      numRow.className = 'sig-numrow';
+      numRow.append('Number (optional) ', num);
+      const grid = document.createElement('div');
+      grid.className = 'sig-styles';
+      const drawStyles = () => {
+        grid.replaceChildren(...st.styles.map((s) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.setAttribute('aria-pressed', String(style === s.id));
+          b.setAttribute('aria-label', s.label);
+          b.classList.toggle('light', ink === 'ink');
+          b.innerHTML = `<svg viewBox="0 0 ${SIG.w} ${SIG.h}" aria-hidden="true">${svgOf(look('fill', s.d), true)}</svg>`;
+          b.addEventListener('click', () => { style = s.id; drawStyles(); });
+          return b;
+        }));
+        const on = st.styles.find((s) => s.id === style);
+        if (on) preview(look('fill', on.d));
+      };
+      drawStyles();
+      body.append(numRow, grid);
+    } else {
+      // The pad: the box's own shape, a jersey-dark ground so silver reads.
+      const pad = document.createElement('canvas');
+      pad.className = 'sig-pad';
+      pad.classList.toggle('light', ink === 'ink');
+      pad.width = SIG.w;
+      pad.height = SIG.h;
+      const g = pad.getContext('2d');
+      const redraw = () => {
+        g.clearRect(0, 0, SIG.w, SIG.h);
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        g.lineWidth = SIG.pen;
+        g.strokeStyle = inkOf().color;
+        for (const s of strokes) {
+          g.beginPath();
+          g.moveTo(s[0], s[1]);
+          if (s.length === 2) g.lineTo(s[0] + 0.5, s[1]);
+          for (let i = 2; i < s.length; i += 2) g.lineTo(s[i], s[i + 1]);
+          g.stroke();
+        }
+        const d = strokes.map((s) => `M${s[0]} ${s[1]}${s.length === 2 ? `L${s[0] + 0.5} ${s[1]}`
+          : s.slice(2).reduce((a, v, i) => a + (i % 2 ? ` ${v}` : `L${v}`), '')}`).join('');
+        preview(d ? look('stroke', d) : saved);
+      };
+      const at = (e) => {
+        const r = pad.getBoundingClientRect();
+        return [Math.round((e.clientX - r.left) * SIG.w / r.width), Math.round((e.clientY - r.top) * SIG.h / r.height)];
+      };
+      let cur = null;
+      pad.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        pad.setPointerCapture(e.pointerId);
+        cur = at(e);
+        strokes.push(cur);
+        redraw();
+      });
+      pad.addEventListener('pointermove', (e) => {
+        if (!cur) return;
+        const [x, y] = at(e);
+        const n = cur.length;
+        if (Math.hypot(x - cur[n - 2], y - cur[n - 1]) < 4) return;
+        cur.push(x, y);
+        redraw();
+      });
+      const up = () => { cur = null; };
+      pad.addEventListener('pointerup', up);
+      pad.addEventListener('pointercancel', up);
+      const tools = document.createElement('div');
+      tools.className = 'sig-row';
+      const undo = document.createElement('button');
+      undo.type = 'button';
+      undo.className = 'btn';
+      undo.textContent = 'Undo';
+      undo.addEventListener('click', () => { strokes.pop(); redraw(); });
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'btn';
+      clear.textContent = 'Clear';
+      clear.addEventListener('click', () => { strokes = []; redraw(); });
+      tools.append(undo, clear);
+      body.append(pad, tools);
+      redraw();
+    }
+
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'btn btn-primary';
+    ok.textContent = 'Save signature';
+    ok.addEventListener('click', () => {
+      if (mode === 'draw') {
+        if (!strokes.length) { tell('Draw your signature in the box first.', true); return; }
+        save({ kind: 'draw', ink, strokes }, ok);
+      } else {
+        save({ kind: 'type', ink, style, number }, ok);
+      }
+    });
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => { preview(saved); tell(''); closed(); });
+    const actions = document.createElement('div');
+    actions.className = 'sig-row';
+    actions.append(ok, cancel);
+
+    panel(aBox, 'Sign your card', mode === 'draw'
+      ? 'Sign in the box with your finger or your mouse — it previews on your card.'
+      : 'Your gamertag in the style you pick — it previews on your card.', tabs, inks, body, actions, msg);
+  }
+
+  async function save(aBody, aBtn) {
+    aBtn.disabled = true;
+    tell('Saving…');
+    try {
+      const r = await fetch(`${API}/me/signature`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-ETT': '1' },
+        body: JSON.stringify(aBody),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      // The card as the server draws it now (a drawing comes back fitted).
+      const fresh = await fetch(view.own ? `${API}/me/card?t=${Date.now()}` : `${API}/cards/${encodeURIComponent(view.p.id)}?t=${Date.now()}`,
+        { credentials: 'include' }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (fresh) Object.assign(view.p, fresh);
+      if (aBody.kind === 'none') view.p.signature = null;
+      view.sigSaved = view.p.signature ?? null;
+      paint(false);
+      // The panel starts over from the saved card, with the news.
+      signAction(aBox, aBody.kind === 'none' ? 'Signature removed.'
+        : '✅ Signed! It shows on Discord and the web within a few minutes.');
+    } catch (anErr) {
+      aBtn.disabled = false;
+      tell(anErr.message || 'Couldn\'t do that right now — try again in a minute.', true);
+    }
+  }
+
+  closed();
+  if (aNote) tell(aNote);
 }
 
 /** Clubs: a club you play for that we don't follow yet -- find it, track it. */

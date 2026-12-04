@@ -394,6 +394,7 @@ async function drawAction(aForce) {
   box.dataset.face = face;
   // A signature previewed then left for another face: the saved one again.
   if (face !== 'front' && view.sigSaved !== undefined) view.p.signature = view.sigSaved;
+  if (face !== 'front' && view.badgesSaved !== undefined) view.p.badges = view.badgesSaved;
   if (face === 'quests') {
     await questAction(box);
   } else if (face === 'clubs') {
@@ -657,6 +658,116 @@ function maskOf(anImg, aThr) {
 }
 
 /**
+ * Personalize > Badges (Dec 4, elvis): the tier crests, earned by holding
+ * Fire elite / Elite night after night. Unlocked ones pin on the card front
+ * (three at most, in the order picked), locked ones show the progress. Every
+ * click previews on the card above; Save keeps it. Quiet until the server
+ * says the feature is live (GET /me/badges -> {live:false}).
+ */
+async function badgeBlock(aBox) {
+  if (!cardJs.crest) return;
+  let st;
+  try {
+    const r = await fetch(`${API}/me/badges`, { credentials: 'include', cache: 'no-store' });
+    st = await r.json();
+    if (!r.ok || !st.live) return;
+  } catch {
+    return;
+  }
+  if (!aBox.isConnected || view.face !== 'front') return;
+  if (view.badgesSaved === undefined) view.badgesSaved = view.p.badges ?? null;
+  const byId = Object.fromEntries(st.badges.map((b) => [b.id, b]));
+  const savedPicks = st.picks.slice();
+  let picks = st.picks.slice();
+
+  const wrap = document.createElement('div');
+  wrap.className = 'bdg';
+  const h = document.createElement('h3');
+  h.textContent = 'Badges';
+  const fire = st.progress['fire-elite'];
+  const elite = st.progress.elite;
+  const p = document.createElement('p');
+  p.className = 'home-acts-text';
+  p.textContent = `Earned by holding the tier night after night (nights you play). Fire elite: ${fire.nights} `
+    + `night${fire.nights === 1 ? '' : 's'}, best run ${fire.bestRun}. Elite or better: ${elite.nights}, `
+    + `best run ${elite.bestRun}. Pin up to ${st.max} on your card.`;
+  const grid = document.createElement('div');
+  grid.className = 'bdg-grid';
+  const msg = document.createElement('p');
+  msg.className = 'home-msg';
+  msg.setAttribute('role', 'status');
+  const tell = (aText, aBad) => { msg.textContent = aText; msg.classList.toggle('bad', !!aBad); };
+  const row = document.createElement('div');
+  row.className = 'sig-row';
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.className = 'btn btn-primary';
+  saveBtn.textContent = 'Save badges';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'btn';
+  cancelBtn.textContent = 'Cancel';
+  row.append(saveBtn, cancelBtn);
+
+  const changed = () => picks.join(',') !== savedPicks.join(',');
+  const preview = () => {
+    view.p.badges = picks.length ? picks.map((id) => ({ id, tier: byId[id].tier, value: byId[id].value, word: byId[id].word })) : null;
+    if (view.face === 'front') paint(false);
+  };
+  const draw = () => {
+    grid.replaceChildren(...st.badges.map((b, i) => {
+      const on = picks.includes(b.id);
+      const t = document.createElement('button');
+      t.type = 'button';
+      t.className = 'bdg-tile';
+      t.classList.toggle('locked', !b.unlocked);
+      t.setAttribute('aria-pressed', String(on));
+      t.disabled = !b.unlocked;
+      t.title = b.unlocked ? `${b.label} — unlocked ${b.unlocked}` : `${b.label} — ${Math.min(b.have, b.value)}/${b.value}`;
+      t.innerHTML = `<svg viewBox="-2 -2 106 134" aria-hidden="true">${cardJs.crest(b, `bdgpick${i}`)}</svg>`;
+      const cap = document.createElement('span');
+      cap.textContent = b.unlocked ? (on ? `Pinned ${picks.indexOf(b.id) + 1}` : b.tier === 'fire-elite' ? 'Fire elite' : 'Elite')
+        : `${Math.min(b.have, b.value)}/${b.value}`;
+      t.append(cap);
+      t.addEventListener('click', () => {
+        if (on) picks = picks.filter((x) => x !== b.id);
+        else if (picks.length >= st.max) { tell(`${st.max} at most: unpin one first.`, true); return; }
+        else picks.push(b.id);
+        tell('');
+        preview();
+        draw();
+      });
+      return t;
+    }));
+    row.hidden = !changed();
+  };
+  cancelBtn.addEventListener('click', () => { picks = savedPicks.slice(); tell(''); preview(); draw(); });
+  saveBtn.addEventListener('click', async () => {
+    saveBtn.disabled = true;
+    try {
+      const r = await fetch(`${API}/me/badges`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-ETT': '1' },
+        body: JSON.stringify({ picks }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      savedPicks.splice(0, savedPicks.length, ...picks);
+      view.badgesSaved = view.p.badges ?? null;
+      tell(picks.length ? '✅ Pinned! It shows on Discord and the web within a few minutes.' : 'Badges removed.');
+    } catch (anErr) {
+      tell(anErr.message || 'Couldn\'t do that right now — try again in a minute.', true);
+    }
+    saveBtn.disabled = false;
+    draw();
+  });
+  draw();
+  wrap.append(h, p, grid, row, msg);
+  aBox.append(wrap);
+}
+
+/**
  * Card: Personalize your card (Dec 3, elvis) -- THE place for the card's
  * customizations to come (unlocks after N challenges, etc.). First: sign
  * it. YOUR card only, so no approval: a typed
@@ -716,6 +827,7 @@ function signAction(aBox, aNote) {
     panel(aBox, 'Personalize your card', saved
       ? 'Signed: your autograph replaces the name on your card, on Discord and on the web.'
       : 'Make it yours. Sign it: pick a style or draw your autograph — it replaces the name on your card.', row, msg);
+    badgeBlock(aBox);
   };
 
   async function load() {

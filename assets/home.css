@@ -333,3 +333,19 @@ html.app .home-log { order: 3; }
 .sig-drop p { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; padding: 0 16px; text-align: center; font-size: 14px; color: #8A8D96; }
 .sig-numrow input[type="range"] { flex: 1; max-width: 220px; }
 .sig-tabs { flex-wrap: wrap; }
+
+/* Personalize > Badges (Dec 4): the tier crests, pin up to three. */
+.bdg { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.bdg h3 { margin: 0 0 4px; font-size: 16px; }
+.bdg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px; margin-top: 10px; }
+.bdg-tile { all: unset; cursor: pointer; display: grid; justify-items: center; gap: 4px; padding: 8px 4px 6px;
+  border: 2px solid transparent; border-radius: 12px; text-align: center; }
+.bdg-tile svg { width: 56px; height: auto; display: block; }
+.bdg-tile span { font-size: 12px; color: var(--fg-dim); line-height: 1.2; }
+.bdg-tile:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); }
+.bdg-tile[aria-pressed="true"] { border-color: #FFB347; background: rgba(255, 140, 40, 0.10); }
+.bdg-tile[aria-pressed="true"] span { color: #FFB347; font-weight: 600; }
+.bdg-tile.locked { cursor: default; }
+.bdg-tile.locked svg { filter: grayscale(1) brightness(0.55); opacity: 0.6; }
+.bdg-tile:focus-visible { outline: 2px solid #FFB347; outline-offset: 2px; }
+.bdg .sig-row[hidden] { display: none; }

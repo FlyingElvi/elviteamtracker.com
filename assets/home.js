@@ -154,14 +154,24 @@ async function drawMine() {
 /** Shows the banner when no challenge runs; hides it on any doubt. */
 async function drawNudge() {
   const b = $('nudge');
+  // Dec 8 ("jumpy"): the banner shows from last visit's answer, before the
+  // fetch -- it pushes the whole card down, so it must not pop in late.
+  const KEY = 'ett.nudge';
+  if (b.dataset.fromCache !== '1') {
+    b.dataset.fromCache = '1';
+    try { if (localStorage.getItem(KEY) === '1') b.hidden = false; } catch { /* private mode */ }
+  }
+  let show = false;
   try {
     const r = await fetch(`${API}/me/quest`, { credentials: 'include', cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const st = await r.json();
-    b.hidden = !!st.hasActive;
+    show = !st.hasActive;
   } catch {
-    b.hidden = true;
+    show = false;
   }
+  b.hidden = !show;
+  try { localStorage.setItem(KEY, show ? '1' : '0'); } catch { /* private mode */ }
 }
 
 $('nudge').addEventListener('click', async () => {
@@ -1269,16 +1279,22 @@ const DATE = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric'
 
 async function drawGames() {
   let log;
+  // Space held while the games load (Dec 8, "jumpy"): ten blank rows, so the
+  // box under the card keeps its height when the real ones arrive.
+  $('log').innerHTML = '<tbody class="home-skel">' + '<tr><td class="l">&nbsp;</td><td></td><td></td><td></td><td></td></tr>'.repeat(10)
+    + '</tbody>';
   try {
     const r = await fetch(`${API}/me/games`, { credentials: 'include', signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     log = await r.json();
   } catch {
+    $('log').innerHTML = '';
     $('log-msg').textContent = 'Your games can\'t be reached right now — try again in a minute.';
     return;
   }
   const rows = (log.rows ?? []).slice(0, 10);
   if (!rows.length) {
+    $('log').innerHTML = '';
     $('log-msg').textContent = 'No games yet this season. Your next one shows up here a few minutes after it ends.';
     return;
   }

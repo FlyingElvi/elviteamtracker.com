@@ -283,8 +283,18 @@ function pumpBox() {
 }
 function refreshGame(mid) {
   const i = items.findIndex((it) => it.kind === 'game' && String(it.g.matchId) === String(mid));
-  if (i >= 0 && els[i]) { els[i].innerHTML = renderItem(items[i]) + backCard(items[i]); fitSheets(els[i]); }
+  if (i >= 0 && els[i]) { els[i].innerHTML = renderItem(items[i]) + backCard(items[i]); els[i]._stale = false; if (els[i]._on) fitSheets(els[i]); else els[i]._fit = true; }
 }
+// Only the cards near the active one are in the page (Dec 8: the deck laid out a whole season, each card three
+// 3D layers, and paint restyled all of them every frame -- laggy, then the phone's WebView ran out of memory and
+// the app crashed). The rest wait under display:none, measured (fitSheets) and redrawn when they come in.
+const SHOW_BEHIND = 3.5, SHOW_AHEAD = 6;
+function showCard(e, i) {
+  if (e._stale) { e.innerHTML = renderItem(items[i]) + backCard(items[i]); e._stale = false; e._fit = true; }
+  if (!e._on) { e.style.display = ''; e._on = true; }
+  if (e._fit) { e._fit = false; fitSheets(e); }
+}
+function hideCard(e) { if (e._on) { e.style.display = 'none'; e._on = false; } }
 // only the cards around the active one (a season is 60 games: never all of them)
 function queueBoxes() {
   const c = cur();
@@ -349,7 +359,8 @@ function build() {
     const e = document.createElement('div');
     e.className = 'it ' + (it.kind === 'game' ? it.g.res : it.kind === 'night' ? (it.u.status === 'published' && it.u.pos ? 'IN' : 'UP') : '');
     e.innerHTML = renderItem(it) + backCard(it);
-    deck.appendChild(e); fitSheets(e); return e;
+    e.style.display = 'none'; e._on = false; e._fit = true;
+    deck.appendChild(e); return e;
   });
   const sc = $('sc'), track = $('track');
   track.style.height = ((items.length - 1) * STEP() + sc.clientHeight) + 'px';
@@ -371,6 +382,8 @@ function paint() {
   const p = Math.max(0, Math.min(items.length - 1, items.length - 1 - sc.scrollTop / step));
   els.forEach((e, i) => {
     const d = i - p;
+    if (d < -SHOW_BEHIND || d > SHOW_AHEAD) { hideCard(e); return; }
+    showCard(e, i);
     let tf, op = 1, z = 1000 - Math.round(Math.abs(d) * 10) + (d < 0 ? -2000 : 0);
     if (d >= 0) {
       const dd = Math.min(d, 6);
@@ -477,7 +490,14 @@ $('sc').addEventListener('wheel', (e) => {
 }, { passive: false });
 $('prev').onclick = () => go(cur() - 1); $('next').onclick = () => go(cur() + 1);
 addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { go(cur() + 1); e.preventDefault(); } if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { go(cur() - 1); e.preventDefault(); } });
-addEventListener('resize', () => { build(); paint(); });
+// A resize no longer rebuilds the deck (every card, every box score measured: seconds on a phone, and the phone
+// fires resizes for its bars and keyboard). A new width redraws the cards as they come in (fitSheets drops
+// columns for good); a new height only refits.
+let lastW = innerWidth;
+addEventListener('resize', () => {
+  if (innerWidth !== lastW) { lastW = innerWidth; els.forEach((e) => { e._stale = true; }); els.forEach((e) => { if (e._on) { e._on = false; e.style.display = 'none'; } }); }
+  refit();
+});
 let IDX = null, curSeason = null;
 function leaguesOf() {
   const m = new Map();

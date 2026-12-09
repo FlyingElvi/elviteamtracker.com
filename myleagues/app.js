@@ -288,7 +288,9 @@ function refreshGame(mid) {
 // Only the cards near the active one are in the page (Dec 8: the deck laid out a whole season, each card three
 // 3D layers, and paint restyled all of them every frame -- laggy, then the phone's WebView ran out of memory and
 // the app crashed). The rest wait under display:none, measured (fitSheets) and redrawn when they come in.
-const SHOW_BEHIND = 3.5, SHOW_AHEAD = 6;
+// Two cards of margin past where a card stops showing (3.4 behind, 6 ahead): they sit in the page at opacity 0,
+// already painted, so a quick flick on a phone does not wait for the GPU to draw the card it brings in.
+const SHOW_BEHIND = 5.5, SHOW_AHEAD = 8;
 function showCard(e, i) {
   if (e._stale) { e.innerHTML = renderItem(items[i]) + backCard(items[i]); e._stale = false; e._fit = true; }
   if (!e._on) { e.style.display = ''; e._on = true; }
@@ -403,7 +405,8 @@ function paint() {
       z = 3000 + Math.round(-d * -10);
     }
     e.style.transform = tf; e.style.opacity = op; e.style.zIndex = d < 0 ? 1100 - Math.round(-d * 10) : 1000 - Math.round(d * 10);
-    e.style.visibility = op <= 0.01 ? 'hidden' : 'visible';
+    // opacity 0, never visibility:hidden (that one is not painted, see SHOW_AHEAD); no clicks on what is not seen
+    e.style.pointerEvents = op <= 0.01 ? 'none' : '';
   });
   const cur = Math.round(p), it = items[cur];
   queueBoxes();

@@ -67,6 +67,27 @@ label.chk{display:flex;gap:6px;align-items:center;color:var(--mute)}
   .nudge{width:54px}
   .chip{min-width:44px}
 }
+/* The tour: a pointer of its own (an arrow for a mouse, a fingertip for a
+   phone) works the real page, a bar at the bottom says what it is doing. */
+.howto{float:right;font-size:12px;font-weight:600;padding:4px 10px;min-height:0;border-color:var(--acc);color:var(--acc);background:none}
+#ghost{position:fixed;left:0;top:0;z-index:60;pointer-events:none;will-change:transform}
+#ghost svg{display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}
+#ghost.touch{width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;background:rgba(255,159,28,.32);border:2px solid var(--acc);transition:width .12s,height .12s,margin .12s,background .12s}
+#ghost.touch.down{width:28px;height:28px;margin:-14px 0 0 -14px;background:rgba(255,159,28,.7)}
+#ghost.mouse.down svg{transform:scale(.86);transform-origin:0 0}
+#ghost .ring{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;border:2px solid var(--acc);opacity:0}
+#ghost.mouse .ring{left:2px;top:2px}
+#ghost.down .ring{animation:ghostRing .45s ease-out}
+@keyframes ghostRing{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(5)}}
+.tour-hot{outline:3px solid var(--acc)!important;outline-offset:2px;box-shadow:0 0 0 7px rgba(255,159,28,.22)}
+#tourBar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:61;width:min(560px,calc(100vw - 16px));background:#101a26;border:1px solid var(--acc);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+#tourBar[hidden],#ghost[hidden]{display:none}
+#tourN{flex:none;font-size:12px;font-weight:700;color:var(--acc);min-width:34px}
+#tourText{flex:1;font-size:15px;font-weight:600;line-height:1.25}
+#tourBar button{flex:none;min-height:0;padding:5px 9px;font-size:12px}
+#tourBar button.on{background:#27405c;border-color:#5b8fd0;font-weight:700}
+body.tour-touch .pad{display:flex}
+@media(max-width:520px){#tourBar [data-tour]{display:none}}   /* a phone: the finger way only, the words get the room */
 </style>
 </head>
 <body>
@@ -94,7 +115,7 @@ label.chk{display:flex;gap:6px;align-items:center;color:var(--mute)}
   </main>
 
   <aside class="panel">
-    <h1><a id="back" class="back" href="/myleagues/" hidden>&#8592; My leagues</a>Playbook <small>(Beta)</small><span id="team" class="team" hidden></span></h1>
+    <h1><a id="back" class="back" href="/myleagues/" hidden>&#8592; My leagues</a><button id="btnTour" class="howto">&#9654; How it works</button>Playbook <small>(Beta)</small><span id="team" class="team" hidden></span></h1>
 
     <div class="box">
       <h2>Play</h2>
@@ -177,6 +198,11 @@ label.chk{display:flex;gap:6px;align-items:center;color:var(--mute)}
     </div>
   </aside>
 </div>
+<div id="ghost" hidden></div>
+<div id="tourBar" hidden>
+  <span id="tourN"></span><span id="tourText"></span>
+  <button data-tour="mouse">Mouse</button><button data-tour="touch">Touch</button><button id="tourStop">Close</button>
+</div>
 
 <script>
 'use strict';
@@ -222,6 +248,7 @@ let W = cv.width, H = cv.height;
 let play, cur = 0, sel = null, armed = null, drag = null, palDrag = null, anim = null;
 let undo = [], lastSnap = '';
 let view = 'board';   // 'board' = top-down editor, 'table' = table hockey camera (watch + export)
+let tour = null;      // "How it works" is running: the page is working a scratch play by itself
 
 function newPlay() {
   return { name: 'New play', zone: 'off', speed: 1.4, nextId: 1, tokens: [], steps: [{ moves: {}, note: '' }] };
@@ -1364,7 +1391,7 @@ function commit() {
   if (s !== lastSnap) {
     undo.push(lastSnap); if (undo.length > 200) undo.shift();
     lastSnap = s;
-    try { localStorage.setItem(KEY('current'), s); } catch (e) {}
+    if (!tour) try { localStorage.setItem(KEY('current'), s); } catch (e) {}   // the tour works on a scratch play
   }
   refreshUI();
 }
@@ -1372,7 +1399,7 @@ function doUndo() {
   if (anim || !undo.length) return;
   lastSnap = undo.pop(); play = JSON.parse(lastSnap);
   cur = Math.min(cur, play.steps.length - 1); sel = null;
-  try { localStorage.setItem(KEY('current'), lastSnap); } catch (e) {}
+  if (!tour) try { localStorage.setItem(KEY('current'), lastSnap); } catch (e) {}
   refreshUI();
 }
 function setPlay(p) { play = p; cur = 0; sel = null; armed = null; commit(); }
@@ -1704,6 +1731,180 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'ArrowRight') { cur = Math.min(play.steps.length - 1, cur + 1); sel = null; refreshUI(); }
   else if (e.key === 'ArrowLeft') { cur = Math.max(0, cur - 1); sel = null; refreshUI(); }
   else if (e.key === 'Delete' || e.key === 'Backspace') { if (cur > 0) clearMove(); else removeSelected(); }
+});
+
+// ---------------------------------------------------------------- tour
+// "How it works": the page shows itself. A pointer of its own (an arrow for a
+// mouse, a fingertip for a phone) works the real controls on a scratch play:
+// real pointer events on the rink, real clicks on the buttons, so what it
+// shows is what the page does. Your play is put aside when it starts and
+// comes back untouched when it ends, whichever way it ends.
+const TOUR_STOP = {};
+const TOUR_ARROW = '<svg width="24" height="30" viewBox="0 0 24 30"><path d="M2 2 L2 23 L7.5 18 L11.5 27 L15 25.5 L11 16.5 L18.5 16.5 Z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+function tourKit(T) {
+  const g = $('ghost'), touch = T.mode === 'touch';
+  let gx = innerWidth / 2, gy = innerHeight * 0.55;
+  const put = () => { g.style.transform = 'translate(' + gx + 'px,' + gy + 'px)'; };
+  const live = () => { if (T.dead) throw TOUR_STOP; };
+  const frame = () => new Promise(r => requestAnimationFrame(r));
+  const wait = async ms => { const t0 = performance.now(); while (performance.now() - t0 < ms) { await frame(); live(); } };
+  const glide = async (x, y, ms, each) => {
+    const x0 = gx, y0 = gy, t0 = performance.now();
+    for (;;) {
+      await frame(); live();
+      const f = Math.min(1, (performance.now() - t0) / ms), e = ease(f);
+      gx = x0 + (x - x0) * e; gy = y0 + (y - y0) * e; put();
+      if (each) each(gx, gy);
+      if (f >= 1) return;
+    }
+  };
+  const fire = (type, x, y, el) => (el || cv).dispatchEvent(new PointerEvent(type, {
+    bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 77,
+    pointerType: touch ? 'touch' : 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
+  // Keep what it is about to touch in sight, clear of the bar (a phone scrolls).
+  const see = async (y0, y1) => {
+    const top = 56, bot = $('tourBar').getBoundingClientRect().top - 10;
+    if (y0 >= top && y1 <= bot) return;
+    const before = window.scrollY;
+    window.scrollBy({ top: (y0 + y1) / 2 - (top + bot) / 2, behavior: 'smooth' });
+    await wait(120);
+    if (window.scrollY !== before) await wait(420);   // nothing to scroll (a desktop): no wait
+  };
+  const ice = (x, y) => { const r = cv.getBoundingClientRect(); return { x: r.left + (M + x * FT) * r.width / W, y: r.top + (M + y * FT) * r.height / H }; };
+  const mid = el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  const go = pt => glide(pt.x, pt.y, Math.max(380, Math.min(900, Math.hypot(pt.x - gx, pt.y - gy) * 1.5)));
+  const down = () => g.classList.add('down'), up = () => g.classList.remove('down');
+  const elSee = async el => { const r = el.getBoundingClientRect(); await see(r.top, r.bottom); };
+  const iceSee = async (x, y) => { const p = ice(x, y); await see(p.y - 70, p.y + 70); return ice(x, y); };
+  g.className = T.mode; g.innerHTML = (touch ? '' : TOUR_ARROW) + '<i class="ring"></i>'; g.hidden = false; put();
+  return {
+    wait,
+    say: (n, text) => { $('tourN').textContent = n; $('tourText').textContent = text; },
+    // press a control of the page (hold = how long, for an arrow that repeats)
+    press: async (el, hold) => {
+      await elSee(el); await go(mid(el)); el.classList.add('tour-hot'); await wait(240);
+      const c = mid(el); down();
+      if (el.classList.contains('nudge')) { fire('pointerdown', c.x, c.y, el); await wait(hold || 140); fire('pointerup', c.x, c.y, el); }
+      else { await wait(140); el.click(); }
+      up(); await wait(340); el.classList.remove('tour-hot');
+    },
+    // point at a control without pressing it
+    show: async (el, ms) => { await elSee(el); await go(mid(el)); el.classList.add('tour-hot'); await wait(ms); el.classList.remove('tour-hot'); },
+    // a tap on the ice, at a spot given in feet
+    tap: async (x, y) => {
+      const p = await iceSee(x, y); await go(p); await wait(170);
+      down(); fire('pointerdown', p.x, p.y); await wait(130); fire('pointerup', p.x, p.y); up(); await wait(400);
+    },
+    // press, drag, let go
+    drag: async (x0, y0, x1, y1) => {
+      const a = await iceSee(x0, y0); await go(a); await wait(220);
+      down(); fire('pointerdown', a.x, a.y); await wait(220);
+      const b = ice(x1, y1);
+      await glide(b.x, b.y, Math.max(750, Math.hypot(b.x - a.x, b.y - a.y) * 3.2), (x, y) => fire('pointermove', x, y));
+      await wait(180); fire('pointerup', b.x, b.y); up(); await wait(440);
+    },
+    played: async () => { await wait(300); while (anim) { await frame(); live(); } await wait(300); }
+  };
+}
+// With a mouse: everything is a drag.
+async function tourMouse(T) {
+  const k = tourKit(T);
+  k.say('1/8', 'Start from a 5v5 setup');
+  await k.wait(600); await k.press($('btn5v5'));
+  k.say('2/8', 'Drag the pieces where the play starts');
+  await k.drag(24, 68, 19, 60);
+  k.say('3/8', '+ Step: every step is one move');
+  await k.press($('btnAddStep'));
+  k.say('4/8', 'Drag a player: he skates there');
+  await k.drag(73, 38, 63, 27);
+  k.say('5/8', 'Drag the white dot: his path curves');
+  await k.drag(68, 32.5, 72.5, 28);
+  k.say('6/8', 'Drag the puck onto a teammate: a pass');
+  const p1 = puckRest(1); await k.drag(p1.x, p1.y, 63, 27);
+  k.say('7/8', 'New step. Puck into the net: a shot');
+  await k.press($('btnAddStep'));
+  const p2 = puckRest(2); await k.drag(p2.x, p2.y, 43.5, 9.4);
+  k.say('8/8', 'Table hockey, then Play');
+  await k.press($('vTable')); await k.press($('btnPlay')); await k.played();
+  k.say('', 'Video makes an MP4 of it. Save keeps the play.');
+  await k.show($('btnVideo'), 1500); await k.show($('btnSave'), 1500);
+}
+// With a finger: tap what you want, tap where it goes, the arrows fine-tune.
+async function tourTouch(T) {
+  const k = tourKit(T), arrow = (dx, dy) => document.querySelector('.nudge[data-dx="' + dx + '"][data-dy="' + dy + '"]');
+  k.say('1/8', 'Start from a 5v5 setup');
+  await k.wait(600); await k.press($('btn5v5'));
+  k.say('2/8', '+ Step: every step is one move');
+  await k.press($('btnAddStep'));
+  k.say('3/8', 'Tap a player, then the ice: he skates there');
+  await k.tap(73, 38); await k.tap(63, 29);
+  k.say('4/8', 'Arrows fine-tune. Curve bends his path');
+  await k.press(arrow(0, -1)); await k.press(arrow(0, -1));
+  await k.press($('btnCurve')); await k.press(arrow(1, 0), 520);
+  k.say('5/8', 'Done lets go of the piece');
+  await k.press($('btnDone'));
+  k.say('6/8', 'Tap the puck, then a teammate: a pass');
+  const p1 = puckRest(1); await k.tap(p1.x, p1.y); await k.tap(63, 27);
+  await k.press($('btnDone'));
+  k.say('7/8', 'New step. Puck, then the net: a shot');
+  await k.press($('btnAddStep'));
+  const p2 = puckRest(2); await k.tap(p2.x, p2.y); await k.tap(43.5, 9.4);
+  k.say('8/8', 'Table hockey, then Play');
+  await k.press($('vTable')); await k.press($('btnPlay')); await k.played();
+  k.say('', 'Video makes an MP4 of it. Save keeps the play.');
+  await k.show($('btnVideo'), 1500); await k.show($('btnSave'), 1500);
+}
+// Put everything back as it was before the tour.
+function endTour(T) {
+  if (tour !== T) return;
+  T.dead = true;
+  if (anim) stopPlay();
+  drag = null; palDrag = null; stopNudge();
+  document.querySelectorAll('.tour-hot').forEach(e => e.classList.remove('tour-hot'));
+  $('ghost').hidden = true; $('tourBar').hidden = true; document.body.classList.remove('tour-touch');
+  tour = null;
+  const s = T.saved;
+  play = s.play; undo = s.undo; lastSnap = s.lastSnap; padMode = 'pos'; sel = null; armed = null;
+  $('follow').value = s.follow; $('auto').checked = s.auto; $('loop').checked = s.loop; $('arrows').checked = s.arrows;
+  cur = Math.min(s.cur, play.steps.length - 1);
+  if (view !== s.view) setView(s.view); else refreshUI();
+  window.scrollTo(0, s.scroll);
+}
+async function startTour(mode) {
+  if (anim && anim.rec) return;                 // not over a recording
+  if (tour) endTour(tour);                      // Mouse / Touch in the bar: your play is back first, then the tour again, the other way
+  if (anim) stopPlay();
+  const saved = { play, cur, view, undo, lastSnap, follow: $('follow').value, auto: $('auto').checked, loop: $('loop').checked, arrows: $('arrows').checked, scroll: window.scrollY };
+  const T = tour = { mode, dead: false, saved };
+  play = newPlay(); play.name = 'How it works'; undo = []; lastSnap = JSON.stringify(play); cur = 0; sel = null; armed = null;
+  $('follow').value = 'dome'; $('auto').checked = true; $('loop').checked = false; $('arrows').checked = true;
+  document.body.classList.toggle('tour-touch', mode === 'touch');
+  document.querySelectorAll('[data-tour]').forEach(b => b.classList.toggle('on', b.dataset.tour === mode));
+  $('tourN').textContent = ''; $('tourText').textContent = ''; $('tourBar').hidden = false;
+  if (view !== 'board') setView('board'); else refreshUI();
+  window.scrollTo(0, 0);
+  try { await (mode === 'touch' ? tourTouch(T) : tourMouse(T)); }
+  catch (e) { if (e !== TOUR_STOP) console.error(e); }
+  finally { endTour(T); }
+}
+$('btnTour').onclick = () => startTour(window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse');
+document.querySelectorAll('[data-tour]').forEach(b => { b.onclick = () => startTour(b.dataset.tour); });
+$('tourStop').onclick = () => { if (tour) endTour(tour); };
+// While it runs, the page listens to the tour's pointer only: yours reaches
+// the bar (Mouse, Touch, Close) and nothing else. Esc closes it.
+['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend', 'keydown'].forEach(type => {
+  window.addEventListener(type, e => {
+    if (!tour || !e.isTrusted) return;
+    if (type === 'keydown') {
+      if (e.key === 'Escape') endTour(tour);
+      e.stopImmediatePropagation();
+      if (e.key === ' ' || e.key.startsWith('Arrow') || e.key === 'Escape') e.preventDefault();
+      return;
+    }
+    if (e.target.closest && e.target.closest('#tourBar')) return;
+    e.stopImmediatePropagation();
+    if (type === 'click' || type === 'contextmenu' || type === 'mousedown') e.preventDefault();
+  }, true);
 });
 
 // ---------------------------------------------------------------- boot

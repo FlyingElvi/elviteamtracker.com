@@ -340,26 +340,68 @@ function puckRest(k) {
   return { x: s.x, y: s.y };
 }
 // What the puck does on its own in step k: a pass (to a player) or a shot (to a spot).
+// A puck has its own speed: a short pass gets there sooner than a long one,
+// and a shot goes twice as fast as a pass. PASS_V / SHOT_V are feet per second
+// at Normal speed (the play's speed setting slows or hurries them with the
+// rest); a very long one still lands by PUCK_U, as every puck did before.
+const PASS_V = 70, SHOT_V = 110, PUCK_MIN = 0.07, NORMAL = 1.4;
+const flight = (kind, d, r) => Math.min(PUCK_U - r, Math.max(PUCK_MIN, d / ((kind === 'shot' ? SHOT_V : PASS_V) * NORMAL)));
+// The net of the half rink, and what counts as a shot at it: a spot inside
+// the net is a goal, a spot in the crease is a shot the goalie stops.
+function netGeo() {
+  const def = play.zone === 'def';
+  return { gx: RINK_W / 2, gy: def ? RINK_H - 11 : 11, out: def ? -1 : 1 };
+}
+function inNet(p) { const n = netGeo(); return Math.abs(p.x - n.gx) < 3.5 && (p.y - n.gy) * n.out < 1 && (p.y - n.gy) * n.out > -4.5; }
+function onNet(p) { const n = netGeo(), d = (p.y - n.gy) * n.out; return Math.abs(p.x - n.gx) < 4.5 && d > -4.5 && d < 6.5; }
+// During playback the play does not change: what a step's puck does is worked
+// out once (it is asked for many times per frame).
 function puckMove(k) {
+  if (!anim) return puckMove0(k);
+  const c = anim.pm || (anim.pm = {});
+  return k in c ? c[k] : (c[k] = puckMove0(k));
+}
+// r = when it leaves the blade, u = when it gets there (both in step time, 0..1).
+function puckMove0(k) {
   if (k < 1) return null;
   const B = play.steps[k].puck; if (!B) return null;
   const A = puckState(k - 1); if (!A) return null;
   // "by" = the player who lets it go; it leaves from where his blade is then.
-  const by = A.c || null, from = by ? carrierPos(by, k, relT()) : puckRest(k - 1);
-  if (B.c) { if (A.c === B.c) return null; return { kind: 'pass', by, from, to: carrierPos(B.c, k, PUCK_U) }; }
+  const by = A.c || null, r = by ? relT() : 0, from = by ? carrierPos(by, k, r) : puckRest(k - 1);
+  if (B.c) {
+    if (A.c === B.c) return null;
+    // The receiver skates while it comes: where he is when it lands depends on
+    // how long it takes, which depends on where he is. Three rounds settle it.
+    let u = PUCK_U, to = carrierPos(B.c, k, u);
+    for (let i = 0; i < 3; i++) { u = r + flight('pass', dist(from, to), r); to = carrierPos(B.c, k, u); }
+    return { kind: 'pass', by, from, to, r, u };
+  }
   if (!A.c && A.x === B.x && A.y === B.y) return null;
-  return { kind: 'shot', by, from, to: { x: B.x, y: B.y } };
+  const to = { x: B.x, y: B.y };
+  return { kind: 'shot', by, from, to, r, u: r + flight('shot', dist(from, to), r), goal: inNet(to), net: onNet(to) };
 }
 function puckAt(k, t) {
   const S = puckState(k); if (!S) return null;
   if (k < 1) return puckRest(0);
   const pm = puckMove(k);
   if (!pm) return S.c ? carrierPos(S.c, k, t) : { x: S.x, y: S.y };
-  if (t >= PUCK_U) return pm.kind === 'pass' ? carrierPos(S.c, k, t) : pm.to;
-  const r = pm.by ? relT() : 0;
-  if (t < r) return carrierPos(pm.by, k, t);   // still on the blade during the wind-up
-  const f = (t - r) / (PUCK_U - r);
-  return lerp(pm.from, pm.to, 0.5 * f + 0.5 * f * (2 - f));
+  if (t >= pm.u) return pm.kind === 'pass' ? carrierPos(S.c, k, t) : pm.to;
+  if (t < pm.r) return carrierPos(pm.by, k, t);   // still on the blade during the wind-up
+  const f = (t - pm.r) / (pm.u - pm.r);
+  // a pass slows a little on the ice; a shot does not have the time to
+  return lerp(pm.from, pm.to, pm.kind === 'shot' ? f : 0.5 * f + 0.5 * f * (2 - f));
+}
+// How high the puck is (feet). A shot at the net leaves the ice: it climbs to
+// the top half of the net for a goal, to the goalie's pads for a save, then
+// drops. Everything else stays on the ice.
+const SHOT_Z = 2.7, SAVE_Z = 1.4, DROP_S = 0.22;
+function puckZ(k, t) {
+  if (k < 1) return 0;
+  const pm = puckMove(k); if (!pm || pm.kind !== 'shot' || !pm.net || t < pm.r) return 0;
+  const top = pm.goal ? SHOT_Z : SAVE_Z;
+  if (t < pm.u) return top * Math.pow((t - pm.r) / (pm.u - pm.r), 0.8);
+  const d = (t - pm.u) * play.speed / DROP_S;
+  return d >= 1 ? 0 : top * (1 - d * d);
 }
 function nearestToken(p, k, r) {
   let best = null, bd = r;
@@ -580,15 +622,64 @@ function distSeg(p, a, b) {
 // Where the puck pulls a goalie at time s, as an offset from his spot: on the
 // line from the middle of the goal to the puck, as far out as you placed him.
 function goalieShift(home, s) {
-  const gx = RINK_W / 2, def = play.zone === 'def', gy = def ? RINK_H - 11 : 11, out = def ? -1 : 1;
-  const inNet = p => Math.abs(p.x - gx) < 3.5 && (p.y - gy) * out < 1;
+  const { gx, gy, out } = netGeo();
+  const r = Math.max(2.5, Math.min(6, Math.hypot(home.x - gx, home.y - gy))), lim = 70 * Math.PI / 180;
+  const spot = pk => {
+    const a = Math.max(-lim, Math.min(lim, Math.atan2(pk.x - gx, Math.max(1, (pk.y - gy) * out))));
+    return { x: gx + Math.max(-3.6, Math.min(3.6, r * Math.sin(a))), y: gy + out * r * Math.cos(a) };
+  };
+  // A shot at the net: from where he stood for the shooter, he pushes across
+  // to the line of the shot. On a save he gets there; a goal beats him, he
+  // only gets part of the way. He holds that until the puck is played again.
+  let sh = null;
+  for (const q of netShots()) if (s >= q.tr + GOALIE_DELAY) sh = q;
+  if (sh) { const k = frameAt(s).k; for (let j = sh.k + 1; j <= k && sh; j++) if (puckMove(j)) sh = null; }
+  if (sh) {
+    const a = spot(sh.pm.from), f = sh.pm.from, t = sh.pm.to;
+    const u = Math.abs(t.y - f.y) > 0.5 ? Math.max(0, Math.min(1, (a.y - f.y) / (t.y - f.y))) : 1;
+    const xi = Math.max(gx - 3.6, Math.min(gx + 3.6, f.x + (t.x - f.x) * u));
+    const m = (sh.pm.goal ? GOALIE_BEATEN : 1) * smooth(Math.min(1, (s - sh.tr - GOALIE_DELAY) / GOALIE_PUSH));
+    return { x: a.x + (xi - a.x) * m - home.x, y: a.y - home.y };
+  }
   let pk = puckAtTime(s - GOALIE_DELAY);
   // Beaten: he stays where the shot left him, he does not chase the puck into his net.
   for (let b = 1; b <= 30 && pk && inNet(pk); b++) pk = puckAtTime(s - GOALIE_DELAY - 0.1 * b);
   if (!pk || inNet(pk)) return NO_SHIFT;
-  const r = Math.max(2.5, Math.min(6, Math.hypot(home.x - gx, home.y - gy))), lim = 70 * Math.PI / 180;
-  const a = Math.max(-lim, Math.min(lim, Math.atan2(pk.x - gx, Math.max(1, (pk.y - gy) * out))));
-  return { x: gx + Math.max(-3.6, Math.min(3.6, r * Math.sin(a))) - home.x, y: gy + out * r * Math.cos(a) - home.y };
+  const p = spot(pk);
+  return { x: p.x - home.x, y: p.y - home.y };
+}
+// The shots at the net of the play, with their times in seconds: tr = off the
+// blade, ta = at the net.
+function netShots() {
+  if (anim && anim.shots) return anim.shots;
+  const out = [];
+  for (let k = 1; k < play.steps.length; k++) {
+    const pm = puckMove(k);
+    if (pm && pm.kind === 'shot' && pm.net) out.push({ k, pm, tr: stepStart(k) + pm.r * play.speed, ta: stepStart(k) + pm.u * play.speed });
+  }
+  if (anim) anim.shots = out;
+  return out;
+}
+// How far down a goalie is at time tau: 0 = in his stance, 1 = in the
+// butterfly, pads flat on the ice. He goes down as the shot leaves the blade
+// (a quick one beats him to it), stays down a second, and gets back up if the
+// play goes on.
+const GOALIE_BEATEN = 0.55, GOALIE_PUSH = 0.2;
+const DROP_REACT = 0.05, DROP_IN = 0.18, DROP_HOLD = 1.0, DROP_UP = 0.45;
+function goalieDrop(tau) {
+  let d = 0;
+  for (const s of netShots()) {
+    const a = (tau - s.tr - DROP_REACT) / DROP_IN; if (a <= 0) continue;
+    const b = Math.max(0, Math.min(1, (tau - s.ta - DROP_HOLD) / DROP_UP));
+    d = Math.max(d, smooth(Math.min(1, a)) * (1 - smooth(b)));
+  }
+  return d;
+}
+// The last goal scored by time tau: where it went in and how long ago.
+function goalAt(tau) {
+  let g = null;
+  for (const s of netShots()) if (s.pm.goal && tau >= s.ta) g = { dt: tau - s.ta, x: s.pm.to.x };
+  return g;
 }
 // Same for an opponent: toward the puck, but never onto a pass or shot line
 // that is about to be used (lanes), and never onto one of your players.
@@ -868,7 +959,10 @@ function boardOutline() {
 }
 function drawTableRink() {
   const RED = '#d63a3a', BLUE = '#2a63c9', TAU = 2 * Math.PI;
-  poly(boardOutline().map(p => R(p[0], p[1], 0)), '#f3f8fb');
+  // the sheet is a touch bluer far from the camera and brighter close to it, like lit ice
+  const far = proj(42.5, 0, 0).y, near = proj(42.5, 100, 0).y, ice = ctx.createLinearGradient(0, far, 0, Math.max(far + 1, near));
+  ice.addColorStop(0, '#e4eef6'); ice.addColorStop(0.55, '#f1f7fb'); ice.addColorStop(1, '#fbfdfe');
+  poly(boardOutline().map(p => R(p[0], p[1], 0)), ice);
   poly([R(0, 99.3), R(85, 99.3), R(85, 100), R(0, 100)], RED);
   poly(arcPts(R, 42.5, 100, 15, Math.PI, TAU, 40), null, BLUE, lwAt(42.5, 88, 0.3), true);
   poly([R(0, 74.5), R(85, 74.5), R(85, 75.5), R(0, 75.5)], BLUE);
@@ -905,12 +999,30 @@ function drawWalls(near) {
     poly([proj(a[0], a[1], WALL_H), proj(b[0], b[1], WALL_H)], null, '#33455c', 2.5, true);
   }
 }
-function drawTableNet() {
+// goal = {dt, x}: a puck went in at x, dt seconds ago. The back of the net
+// gives where it hit, swings a couple of times and settles.
+const NET_GIVE = 1.5, NET_DAMP = 0.3, NET_SWING = 15;   // feet, seconds, radians per second
+function drawTableNet(goal) {
   const x0 = 38.5, x1 = 46.5, gl = 11, bk = 7.2, zf = 6, zb = 3.6, mesh = 'rgba(255,255,255,.3)', wire = 'rgba(255,255,255,.85)';
-  poly([R(x0, bk, 0), R(x1, bk, 0), R(x1, bk, zb), R(x0, bk, zb)], mesh, wire, 1);
+  const give = goal ? NET_GIVE * Math.exp(-goal.dt / NET_DAMP) * Math.cos(goal.dt * NET_SWING) : 0, N = 10;
+  // the back panel at height z, pushed back around the puck (nothing at the posts)
+  const row = (z, share) => {
+    const pts = [];
+    for (let i = 0; i <= N; i++) {
+      const x = x0 + (x1 - x0) * i / N, e = 2 * i / N - 1;
+      const b = goal ? give * share * Math.exp(-Math.pow((x - goal.x) / 2, 2)) * (1 - e * e * e * e) : 0;
+      pts.push(R(x, bk - b, z));
+    }
+    return pts;
+  };
+  const foot = row(0, 0.6), mid = row(zb * 0.5, 1), top = row(zb, 0.5);
+  poly(foot.concat(mid.slice().reverse()), mesh); poly(mid.concat(top.slice().reverse()), mesh);
+  poly(foot, null, wire, 1, true); poly(top, null, wire, 1, true);
+  poly([foot[0], mid[0], top[0]], null, wire, 1, true); poly([foot[N], mid[N], top[N]], null, wire, 1, true);
+  if (Math.abs(give) > 0.03) poly(mid, null, 'rgba(255,255,255,.55)', 1, true);
   poly([R(x0, gl, 0), R(x0, gl, zf), R(x0, bk, zb), R(x0, bk, 0)], mesh, wire, 1);
   poly([R(x1, gl, 0), R(x1, gl, zf), R(x1, bk, zb), R(x1, bk, 0)], mesh, wire, 1);
-  poly([R(x0, gl, zf), R(x1, gl, zf), R(x1, bk, zb), R(x0, bk, zb)], mesh, wire, 1);
+  poly([R(x0, gl, zf), R(x1, gl, zf)].concat(top.slice().reverse()), mesh, wire, 1);
   ctx.lineCap = 'round';
   poly([R(x0, gl, 0), R(x0, gl, zf), R(x1, gl, zf), R(x1, gl, 0)], null, '#d22f37', Math.max(2.5, R(42.5, gl, 0).s * 0.4), true);
 }
@@ -943,54 +1055,68 @@ function figureBody(pass, jersey, dark, trim) {
 // The goalie: same tin style, but square to the play in his stance, with leg
 // pads, blocker and stick on one side, catching glove on the other. "back" =
 // we see him from behind (our own goalie in the D zone): no cage on the mask.
-function figureGoalie(pass, jersey, dark, trim, back) {
+// "drop" (0..1) takes him down into the butterfly: the pads go from standing
+// to flat on the ice, toes out, and everything above them comes down with him.
+const GOALIE_DOWN = 2.9;   // feet (of the drawing) his body comes down
+function figureGoalie(pass, jersey, dark, trim, back, drop) {
   const edge = pass === 0 ? '#5d6b7d' : pass === 1 ? '#fff' : null, extra = pass === 0 ? 1.3 : pass === 1 ? 0.85 : 0;
-  const PAD = '#e6ebf0';
+  const PAD = '#e6ebf0', d = drop || 0, dn = GOALIE_DOWN * d;
   const trace = pts => { ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
   const line = (pts, lw, col) => { trace(pts); ctx.lineWidth = lw + extra; ctx.strokeStyle = edge || col; ctx.stroke(); };
   const area = (pts, col) => { trace(pts); ctx.closePath(); ctx.fillStyle = edge || col; ctx.fill(); if (edge) { ctx.lineWidth = extra; ctx.strokeStyle = edge; ctx.stroke(); } };
   const disc = (x, y, r, col) => { ctx.beginPath(); ctx.arc(x, y, r + extra / 2, 0, 2 * Math.PI); ctx.fillStyle = edge || col; ctx.fill(); };
-  area([[-1.9, -6.2], [1.9, -6.2], [2.1, -4.0], [-2.1, -4.0]], dark);                        // pants
-  area([[-2.7, -0.1], [-0.25, -0.1], [-0.2, -4.6], [-2.3, -4.9]], PAD);                      // leg pads
-  area([[0.25, -0.1], [2.7, -0.1], [2.3, -4.9], [0.2, -4.6]], PAD);
+  const mix = (a, b) => a.map((q, i) => [q[0] + (b[i][0] - q[0]) * d, q[1] + (b[i][1] - q[1]) * d]);   // standing -> down
+  const low = pts => pts.map(q => [q[0], q[1] + dn]);
+  area(low([[-1.9, -6.2], [1.9, -6.2], [2.1, -4.0], [-2.1, -4.0]]), dark);                   // pants
+  area(mix([[-2.7, -0.1], [-0.25, -0.1], [-0.2, -4.6], [-2.3, -4.9]], [[-5.6, -0.1], [-0.3, -0.1], [-0.3, -2.0], [-5.4, -2.2]]), PAD);   // leg pads
+  area(mix([[0.25, -0.1], [2.7, -0.1], [2.3, -4.9], [0.2, -4.6]], [[0.3, -0.1], [5.6, -0.1], [5.4, -2.2], [0.3, -2.0]]), PAD);
   if (pass === 2) {
-    line([[-2.5, -1.7], [-0.3, -1.6]], 0.35, jersey); line([[0.3, -1.6], [2.5, -1.7]], 0.35, jersey);
-    line([[-2.4, -3.3], [-0.3, -3.2]], 0.35, jersey); line([[0.3, -3.2], [2.4, -3.3]], 0.35, jersey);
+    line(mix([[-2.5, -1.7], [-0.3, -1.6]], [[-2.0, -0.3], [-2.0, -2.0]]), 0.35, jersey); line(mix([[0.3, -1.6], [2.5, -1.7]], [[2.0, -2.0], [2.0, -0.3]]), 0.35, jersey);
+    line(mix([[-2.4, -3.3], [-0.3, -3.2]], [[-3.8, -0.3], [-3.8, -2.1]]), 0.35, jersey); line(mix([[0.3, -3.2], [2.4, -3.3]], [[3.8, -2.1], [3.8, -0.3]]), 0.35, jersey);
   }
-  area([[-2.5, -9.1], [2.5, -9.1], [2.2, -5.9], [-2.2, -5.9]], jersey);                      // chest
-  if (pass === 2) line([[-2.2, -6.5], [2.2, -6.5]], 0.4, trim);
-  line([[-2.3, -8.6], [-3.3, -7.0]], 1.3, jersey);                                           // blocker arm
-  line([[2.3, -8.6], [3.5, -7.7]], 1.3, jersey);                                             // glove arm
-  line([[-3.6, -6.6], [-2.4, -2.8]], 0.34, '#d9a441');                                       // stick shaft
-  line([[-2.4, -2.8], [-1.3, -0.6]], 0.85, '#d9a441');                                       // paddle
+  area(low([[-2.5, -9.1], [2.5, -9.1], [2.2, -5.9], [-2.2, -5.9]]), jersey);                 // chest
+  if (pass === 2) line(low([[-2.2, -6.5], [2.2, -6.5]]), 0.4, trim);
+  line(low([[-2.3, -8.6], [-3.3, -7.0]]), 1.3, jersey);                                      // blocker arm
+  line(mix([[2.3, -8.6], [3.5, -7.7]], [[2.3, -8.6 + GOALIE_DOWN], [4.2, -7.3 + GOALIE_DOWN]]), 1.3, jersey);   // glove arm, out when he is down
+  const hand = [-3.6, -6.6 + dn], heel = [-2.4 - 0.5 * d, -2.8 + 1.7 * d];                   // the stick stays on the ice
+  line([hand, heel], 0.34, '#d9a441');                                                       // stick shaft
+  line([heel, [-1.3, -0.6]], 0.85, '#d9a441');                                               // paddle
   line([[-1.3, -0.5], [1.5, -0.3]], 0.7, '#2b2f36');                                         // blade
-  area([[-4.3, -7.5], [-2.9, -7.5], [-2.9, -5.2], [-4.3, -5.2]], PAD);                       // blocker
-  if (pass === 2) line([[-4.1, -6.4], [-3.1, -6.4]], 0.3, jersey);
-  disc(4.1, -8.0, 1.05, dark);                                                               // catching glove
-  disc(0, -10.1, 1.05, dark);                                                                // mask
+  area(low([[-4.3, -7.5], [-2.9, -7.5], [-2.9, -5.2], [-4.3, -5.2]]), PAD);                  // blocker
+  if (pass === 2) line(low([[-4.1, -6.4], [-3.1, -6.4]]), 0.3, jersey);
+  disc(4.1 + 0.7 * d, -8.0 + dn + 0.4 * d, 1.05, dark);                                      // catching glove
+  disc(0, -10.1 + dn, 1.05, dark);                                                           // mask
   if (pass === 2 && !back) {
-    area([[-0.62, -10.55], [0.62, -10.55], [0.5, -9.5], [-0.5, -9.5]], '#cdd5dd');
-    line([[-0.55, -10.05], [0.55, -10.05]], 0.1, '#5d6b7d'); line([[0, -10.5], [0, -9.55]], 0.1, '#5d6b7d');
+    area(low([[-0.62, -10.55], [0.62, -10.55], [0.5, -9.5], [-0.5, -9.5]]), '#cdd5dd');
+    line(low([[-0.55, -10.05], [0.55, -10.05]]), 0.1, '#5d6b7d'); line(low([[0, -10.5], [0, -9.55]]), 0.1, '#5d6b7d');
   }
 }
-function drawFigure(tok, p, face, lean) {
+// The ice is a mirror, a dull one: every figure has a faint, squashed copy of
+// itself under its skates, toward the camera.
+const MIRROR = 0.13, MIRROR_H = 0.5;
+function drawFigure(tok, p, face, lean, drop) {
   const K = KINDS[tok.kind], g = proj(p.x, p.y, 0), s = g.s * FIG_S, TAU = 2 * Math.PI;
+  const isO = tok.kind === 'O', goalie = isGoalie(tok.id), back = play.zone === 'def';
+  const jersey = isO ? '#f5f7fa' : K.color, dark = isO ? '#1d3557' : shade(K.color, 0.6), trim = isO ? '#1d3557' : '#fff';
+  const body = pass => { if (goalie) figureGoalie(pass, jersey, dark, trim, back, drop); else figureBody(pass, jersey, dark, trim); };
+  const shows = Math.abs(face) > 0.06;
+  if (shows) {
+    ctx.save(); ctx.translate(g.x, g.y); ctx.scale(s, -s * MIRROR_H); ctx.rotate(lean); ctx.scale(face, 1);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = MIRROR;
+    body(2);
+    ctx.restore();
+  }
   poly(arcPts(proj, p.x + 0.8, p.y - 0.4, 2.3, 0, TAU, 20), 'rgba(20,30,45,.15)');     // shadow
   // tin base; our players get a ring in their position colour
   poly(arcPts(proj, p.x, p.y, 1.9, 0, TAU, 20), '#eef2f5', K.unique ? K.color : '#a7b2bd', K.unique ? Math.max(2, g.s * 0.3) : 1);
-  if (Math.abs(face) > 0.06) {
-    const isO = tok.kind === 'O';
+  if (shows) {
     ctx.save(); ctx.translate(g.x, g.y); ctx.scale(s, s); ctx.rotate(lean); ctx.scale(face, 1);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const jersey = isO ? '#f5f7fa' : K.color, dark = isO ? '#1d3557' : shade(K.color, 0.6), trim = isO ? '#1d3557' : '#fff';
-    const goalie = isGoalie(tok.id);
-    for (let pass = 0; pass < 3; pass++) {
-      if (goalie) figureGoalie(pass, jersey, dark, trim, play.zone === 'def'); else figureBody(pass, jersey, dark, trim);
-    }
+    for (let pass = 0; pass < 3; pass++) body(pass);
     ctx.restore();
   }
   if (K.unique) {   // position tag over the head
-    const fs = Math.max(12, s * 1.9), y = g.y - s * 12.7;
+    const fs = Math.max(12, s * 1.9), y = g.y - s * (12.7 - (goalie ? GOALIE_DOWN * (drop || 0) : 0));
     ctx.font = '700 ' + fs + 'px system-ui, "Segoe UI", sans-serif';
     const w = ctx.measureText(tok.kind).width + fs * 0.7;
     ctx.beginPath(); ctx.roundRect(g.x - w / 2, y - fs * 0.68, w, fs * 1.3, fs * 0.4);
@@ -999,11 +1125,77 @@ function drawFigure(tok, p, face, lean) {
     ctx.fillText(tok.kind, g.x, y + 1);
   }
 }
-function drawTablePuck(p) {
-  const TAU = 2 * Math.PI;
-  poly(arcPts(proj, p.x + 0.35, p.y - 0.2, 1.0, 0, TAU, 16), 'rgba(0,0,0,.2)');
-  poly(arcPts(proj, p.x, p.y, 0.9, 0, TAU, 16), '#000');
-  poly(arcPts((x, y) => proj(x, y, 0.35), p.x, p.y, 0.9, 0, TAU, 16), '#1d1f23', '#4a4f57', 1);
+// z = how high it is: in the air its shadow stays on the ice, lighter and
+// further from it.
+function drawTablePuck(p, z) {
+  const TAU = 2 * Math.PI, h = z || 0;
+  poly(arcPts(proj, p.x + 0.35 + 0.3 * h, p.y - 0.2 - 0.15 * h, 1.0, 0, TAU, 16), 'rgba(0,0,0,' + (0.2 / (1 + 0.5 * h)).toFixed(3) + ')');
+  poly(arcPts((x, y) => proj(x, y, h), p.x, p.y, 0.9, 0, TAU, 16), '#000');
+  poly(arcPts((x, y) => proj(x, y, h + 0.35), p.x, p.y, 0.9, 0, TAU, 16), '#1d1f23', '#4a4f57', 1);
+}
+// Skate marks: the two blades of every figure cut the ice where it has been
+// since the play started. A fresh cut is darker; it dulls in a few seconds but
+// stays. Where each one stood is kept per playback (it only depends on time).
+const CUT_DT = 1 / 30, CUT_FRESH = 3.5, CUT_HALF = 0.42;
+function standsAt(tok, tau, auto) {
+  const f = frameAt(tau), p = playerAt(tok.id, f.k, ease(f.t));
+  if (!auto || !p) return p;
+  const au = autoAt(tok, tau);
+  return clampPt({ x: p.x + au.x, y: p.y + au.y });
+}
+function drawSkateMarks(tau, auto) {
+  if (!anim) return;
+  const c = anim.cuts && anim.cuts.auto === auto ? anim.cuts : (anim.cuts = { auto, pts: {} });
+  const n = Math.floor(tau / CUT_DT);
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const tok of play.tokens) {
+    const a = c.pts[tok.id] || (c.pts[tok.id] = []);
+    for (let i = a.length; i <= n; i++) a.push(standsAt(tok, i * CUT_DT, auto));
+    let L = null, Rt = null, band = -1;
+    const flush = () => {
+      if (L && L.length > 1) {
+        const col = 'rgba(96,128,160,' + (0.30 - 0.05 * band).toFixed(2) + ')';
+        poly(L, null, col, 1.3, true); poly(Rt, null, col, 1.3, true);
+      }
+      L = null;
+    };
+    for (let i = 1; i <= n; i++) {
+      const p0 = a[i - 1], p1 = a[i]; if (!p0 || !p1) { flush(); continue; }
+      const dx = p1.x - p0.x, dy = p1.y - p0.y, d = Math.hypot(dx, dy);
+      if (d < 0.03) { flush(); continue; }
+      const b = Math.min(4, Math.floor((tau - i * CUT_DT) / (CUT_FRESH / 4)));
+      const nx = -dy / d * CUT_HALF, ny = dx / d * CUT_HALF;
+      if (!L || b !== band) { flush(); band = b; L = [proj(p0.x + nx, p0.y + ny, 0)]; Rt = [proj(p0.x - nx, p0.y - ny, 0)]; }
+      L.push(proj(p1.x + nx, p1.y + ny, 0)); Rt.push(proj(p1.x - nx, p1.y - ny, 0));
+    }
+    flush();
+  }
+  ctx.restore();
+}
+// The goal light, on the glass behind the net: dark until a goal, then it
+// flashes until the end.
+function drawGoalLight(goal) {
+  const on = goal ? 0.55 + 0.45 * Math.cos(goal.dt * 15) : 0;
+  if (play.zone === 'def') {
+    // Our own net: its glass is the one the camera looks through, so there is
+    // no lamp to show there, only its red on the ice around the net.
+    if (on <= 0) return;
+    const n = R(42.5, 8, 0), rad = n.s * 15, rg = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, rad);
+    rg.addColorStop(0, 'rgba(255,60,50,' + (0.4 * on).toFixed(3) + ')'); rg.addColorStop(1, 'rgba(255,60,50,0)');
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(n.x, n.y, rad, 0, 2 * Math.PI); ctx.fill();
+    return;
+  }
+  const zl = WALL_H + 5, c = R(42.5, 0.3, zl); if (c.zc < 5) return;
+  const s = c.s;
+  if (on > 0) {
+    const rg = ctx.createRadialGradient(c.x, c.y - s * 0.8, 0, c.x, c.y - s * 0.8, s * 13);
+    rg.addColorStop(0, 'rgba(255,60,50,' + (0.55 * on).toFixed(3) + ')'); rg.addColorStop(1, 'rgba(255,60,50,0)');
+    ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(c.x, c.y - s * 0.8, s * 13, 0, 2 * Math.PI); ctx.fill();
+  }
+  ctx.fillStyle = '#2b3442'; ctx.fillRect(c.x - s * 1.1, c.y - s * 0.5, s * 2.2, s * 0.5);                 // base
+  ctx.beginPath(); ctx.arc(c.x, c.y - s * 0.5, s * 0.9, Math.PI, 2 * Math.PI); ctx.closePath();           // lamp
+  ctx.fillStyle = on > 0 ? 'rgb(255,' + Math.round(40 + 90 * on) + ',' + Math.round(40 + 60 * on) + ')' : '#6b1a1f';
+  ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1; ctx.stroke();
 }
 // The queued moves of a step, painted on the ice like the slots of the table.
 function drawSlots(k, alpha) {
@@ -1029,11 +1221,15 @@ function renderTable(o) {
   const bg = ctx.createRadialGradient(W / 2, H * 0.45, 80, W / 2, H * 0.45, W * 0.75);
   bg.addColorStop(0, '#1c2b44'); bg.addColorStop(1, '#070b12');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const live = !o.editor && o.tau != null, auto = autoOn(o);
+  const goal = live ? goalAt(o.tau) : null, drop = live ? goalieDrop(o.tau) : 0, defZone = play.zone === 'def';
   drawTableRink();
+  if (live) drawSkateMarks(o.tau, auto);
   drawWalls(false);
+  if (!defZone) drawGoalLight(goal);   // behind the net at the far end; in the D zone it is on our own glass, drawn last
   if (o.editor || $('arrows').checked) drawSlots(k, o.editor ? 0.7 : 0.4);
   // Everything standing on the ice, far to near (d = distance from the camera).
-  const items = [{ d: R(42.5, 11, 0).zc, draw: drawTableNet }], auto = autoOn(o);
+  const items = [{ d: R(42.5, 11, 0).zc, draw: () => drawTableNet(goal) }];
   for (const tok of play.tokens) {
     // A flat figure shows the part of its width that faces the camera.
     let p = playerAt(tok.id, k, e), h = headingAt(tok.id, k, t);
@@ -1046,12 +1242,13 @@ function renderTable(o) {
     const f = (c < 0 ? -1 : 1) * Math.max(0.1, Math.abs(c));   // edge-on, a tin figure is still a sliver
     const moving = g && t > 0 && t < 1 && dist(g.p0, g.p1) > 0.5;
     const lean = moving ? f * 0.09 * Math.sin(Math.PI * e) + 0.02 * Math.sin(t * 24) : 0;
-    items.push({ d: proj(p.x, p.y, 0).zc, draw: () => drawFigure(tok, p, f, lean) });
+    items.push({ d: proj(p.x, p.y, 0).zc, draw: () => drawFigure(tok, p, f, lean, drop) });
   }
-  const pp = o.editor ? puckRest(k) : puckAt(k, t);
-  if (pp) items.push({ d: proj(pp.x, pp.y, 0).zc - 0.05, draw: () => drawTablePuck(pp) });
+  const pp = o.editor ? puckRest(k) : puckAt(k, t), pz = o.editor ? 0 : puckZ(k, t);
+  if (pp) items.push({ d: proj(pp.x, pp.y, 0).zc - 0.05, draw: () => drawTablePuck(pp, pz) });
   items.sort((a, b) => b.d - a.d).forEach(it => it.draw());
   drawWalls(true);
+  if (defZone) drawGoalLight(goal);
   drawStrip(o);
 }
 

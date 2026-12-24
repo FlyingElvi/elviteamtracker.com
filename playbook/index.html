@@ -1226,7 +1226,30 @@ function clearMove() {
   commit();
 }
 function setup5v5() {
-  const p = newPlay(); p.name = play.name; p.zone = play.zone; p.speed = play.speed;
+  const p = fiveOnFive(play.zone); p.name = play.name; p.speed = play.speed;
+  setPlay(p);
+}
+// A starting layout that still is what the page put there (the demo, or a 5v5
+// setup of either zone): nothing of the user's is in it.
+const shape = p => JSON.stringify({ t: p.tokens, s: p.steps });
+function untouched() {
+  const s = shape(play);
+  return s === shape(demoPlay()) || s === shape(fiveOnFive('off')) || s === shape(fiveOnFive('def'));
+}
+// Changing zone on an untouched layout gives that zone's own layout: the demo
+// is an offensive play, and in the D zone it would leave the other team's
+// goalie at the blue line and our net empty. A play the user worked on keeps
+// its pieces where he put them.
+function setZone(z) {
+  if (anim || play.zone === z) return;
+  if (!untouched()) { play.zone = z; commit(); return; }
+  const p = z === 'def' ? fiveOnFive('def') : demoPlay();
+  p.speed = play.speed;
+  if (play.name !== 'New play' && play.name !== demoPlay().name) p.name = play.name;   // a name he typed stays
+  setPlay(p);
+}
+function fiveOnFive(zone) {
+  const p = newPlay(); p.zone = zone;
   const add = (kind, x, y) => { const id = 't' + p.nextId++; p.tokens.push({ id, kind }); p.steps[0].moves[id] = { x, y }; return id; };
   if (p.zone === 'off') {
     const lw = add('LW', 12, 38); add('C', 42.5, 26); add('RW', 73, 38); add('LD', 24, 68); add('RD', 61, 68);
@@ -1237,7 +1260,7 @@ function setup5v5() {
     const x1 = add('X', 9, 84); add('X', 44, 74); add('X', 74, 64); add('X', 24, 31); add('X', 61, 31);
     p.steps[0].puck = { c: x1 };
   }
-  setPlay(p);
+  return p;
 }
 
 function evPt(e) {
@@ -1451,8 +1474,8 @@ $('btnPlay').onclick = () => anim ? stopPlay() : startPlay();
 $('btnAddStep').onclick = () => { play.steps.push({ moves: {}, note: '' }); cur = play.steps.length - 1; commit(); };
 $('btnDelStep').onclick = () => { if (cur < 1) return; play.steps.splice(cur, 1); cur = Math.min(cur, play.steps.length - 1); commit(); };
 $('btnUndo').onclick = doUndo;
-$('zOff').onclick = () => { play.zone = 'off'; commit(); };
-$('zDef').onclick = () => { play.zone = 'def'; commit(); };
+$('zOff').onclick = () => setZone('off');
+$('zDef').onclick = () => setZone('def');
 $('vBoard').onclick = () => setView('board');
 $('vTable').onclick = () => setView('table');
 $('btn5v5').onclick = setup5v5;
@@ -1491,6 +1514,8 @@ window.addEventListener('keydown', e => {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(KEY('current')) || 'null'); } catch (e) {}
   play = saved && saved.steps && saved.tokens ? saved : demoPlay();
+  // Kept from before Dec 24: the offensive demo left in the D zone by the zone button.
+  if (play.zone === 'def' && shape(play) === shape(demoPlay())) { const s = play.speed; play = fiveOnFive('def'); play.speed = s; }
   lastSnap = JSON.stringify(play);
   // On the site: the way back to the league card it was opened from, and whose playbook it is.
   if (/^https?:$/.test(location.protocol)) $('back').hidden = false;

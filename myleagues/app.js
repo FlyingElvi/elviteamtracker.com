@@ -206,7 +206,9 @@ function seasonCard() {
     if (un.length) al += `<div class="al todo"><div><b>Enter your availability</b><span>${un.length} night${un.length > 1 ? 's' : ''} still need${un.length > 1 ? '' : 's'} your answer</span></div><button data-go="${un[0].nightId}">Set it now</button></div>`;
     else if (ups.length) al += `<div class="al ok"><div><b>Availability set</b><span>${ups.length} night${ups.length > 1 ? 's' : ''} answered</span></div><button data-go="${ups[0].nightId}">Review</button></div>`;
   }
-  return `<span class="tab">SEASON</span><div class="in sn"><div class="sschips">${chips}${D.manage ? `<a class="mg" href="${esc(D.manage)}" target="_blank" rel="noopener">Manage &#8599;</a>` : ''}</div>
+  // Playbook (Beta, Dec 24): the team's plays, drawn and animated on /playbook/ -- one playbook per club
+  const pb = D.club ? `<a class="mg" href="/playbook/?club=${encodeURIComponent(D.club)}&amp;team=${encodeURIComponent(D.clubName || '')}">Playbook (Beta)</a>` : '';
+  return `<span class="tab">SEASON</span><div class="in sn"><div class="sschips">${chips}${pb}${D.manage ? `<a class="mg" href="${esc(D.manage)}" target="_blank" rel="noopener">Manage &#8599;</a>` : ''}</div>
     <div class="sx"><div class="d2">${esc(D.league).toUpperCase()} &middot; ${esc(D.seasonLabel).toUpperCase()}</div><div class="tn">${esc(D.clubName)}</div>
       <div class="rc">${t.w}-${t.l}-${t.otl}</div><div class="d2">${D.games.length} GP &middot; GF ${t.gf} &middot; GA ${t.ga}</div></div>
     <div class="mine"><div class="mh">YOUR SEASON</div>${myLines()}</div>

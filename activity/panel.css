@@ -16,7 +16,7 @@ h1:focus { outline: none; }
 .back { cursor: pointer; border: 0; background: none; color: var(--accent); font-weight: 600; font-size: 15px; padding: 8px 8px 8px 0; margin-bottom: 4px; }
 
 .choice { cursor: pointer; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; text-align: left; padding: 12px 16px; background: var(--bg-elev); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius); }
-.choice + .choice { margin-top: 8px; }
+.choice + .choice, .choice + .clubs { margin-top: 8px; }
 .choice:hover:not(:disabled) { border-color: var(--accent); }
 .choice:disabled { cursor: default; opacity: .6; }
 .choice-main { min-width: 0; margin-right: auto; }
@@ -118,6 +118,6 @@ h1:focus { outline: none; }
   .sp { padding-inline: 14px; }
   .club { flex-wrap: wrap; }
   .club .club-main { flex: 1; }
-  .club-acts { width: 100%; }
+  .club-acts { width: 100%; flex-wrap: wrap; }
   .club-acts .btn { flex: 1 1 auto; white-space: nowrap; }
 }

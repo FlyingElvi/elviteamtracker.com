@@ -28,7 +28,7 @@
       else if (key in node && typeof props[key] !== 'string') node[key] = props[key];
       else node.setAttribute(key, props[key]);
     });
-    Array.prototype.slice.call(arguments, 2).flat().forEach(function (child) {
+    Array.prototype.slice.call(arguments, 2).flat(9).forEach(function (child) {
       if (child != null && child !== false) node.append(child);
     });
     return node;
@@ -186,9 +186,29 @@
           blocked > 0 && el('span.tag.bad', {}, blocked + ' can’t post')), rows);
     }
 
+    function post(id) { return data.posts.filter(function (p) { return p.id === id; })[0]; }
+
+    // What the bot posts for the whole server. One without a channel of its own
+    // can go with another (`follows`), and go back to it (`fallback`).
+    function postRow(p) {
+      var on = p.channelId != null;
+      function pick() { go({ name: 'post', post: p.id, filter: '' }); }
+      return el('li.club', {},
+        el('div.club-main', {}, el('strong', {}, p.title), el('small', {}, p.text),
+          on ? where(p, true) : el('span.where.off', {}, 'Off'),
+          p.follows && el('small', {}, 'Goes with ' + p.follows + '.')),
+        el('div.club-acts', {},
+          on && !p.check.ok && button('Fix', 'go', function () { go({ name: 'fix', post: p.id }); }),
+          on ? button('Change channel', '', pick) : button('Turn on', 'go', pick),
+          on && !p.follows && button(busy ? 'Saving…' : p.fallback ? 'Put with ' + p.fallback : 'Turn off',
+            p.fallback ? '' : 'stop', function () {
+              run('post', { post: p.id, channelId: null }, function () {
+                home(p.fallback ? p.title + ' go with ' + p.fallback + '.' : p.title + ' are off.');
+              });
+            })));
+    }
+
     function homeScreen() {
-      var ch = data.challenges;
-      var on = ch.channelId != null;
       return screen('What do you want to do?', data.name,
         note && el('p.done', { role: 'status' }, note),
         choice('Add a club', data.clubs.length ? 'A team, an affiliate or a rival.'
@@ -196,28 +216,18 @@
           function () { go({ name: 'which', text: '', found: null, note: '' }); }, { look: 'main' }),
         data.clubs.length > 0 && el('section', {}, el('h2', {}, 'Your current clubs'),
           clubGroup('Teams', 'primary'), clubGroup('Affiliates', 'affiliate'), clubGroup('Rivals', 'scout')),
-        el('section', {}, el('h2', {}, 'Community posts'),
-          el('ul.clubs', {}, el('li.club', {},
-            el('div.club-main', {}, el('strong', {}, 'Challenges'),
-              el('small', {}, 'When a member completes a challenge, the bot posts it for everyone to see.'),
-              on ? where(ch, true) : el('span.where.off', {}, 'Off')),
-            el('div.club-acts', {},
-              on && !ch.check.ok && button('Fix', 'go', function () { go({ name: 'fix', challenges: true }); }),
-              on && button('Change channel', '', function () { go({ name: 'challenges', channelId: null, filter: '' }); }),
-              on ? button(busy ? 'Saving…' : 'Turn off', 'stop', function () {
-                run('challenges', { channelId: null }, function () { home('Challenge posts are off.'); });
-              }) : button('Turn on', 'go', function () {
-                go({ name: 'challenges', channelId: null, filter: '' });
-              }))))),
-        leagueScreens.homeSection());
+        el('section', {}, el('h2', {}, 'Community posts'), el('ul.clubs', {}, data.posts.map(postRow))),
+        leagueScreens.homeSection(), lobbyScreens.homeSection());
     }
 
     // ----------------------------------------------------- picking a channel
 
     // The server's channels as Discord lists them. A channel the bot can't
     // post in says so, and opens its fix instead of being picked.
-    function channelList(state, current, onpick) {
+    // The lobbies need one permission more than a post does.
+    function channelList(state, current, onpick, need) {
       var box = el('div.channels');
+      function checkOf(c) { return need === 'lobby' && c.lobbyCheck || c.check; }
       function fill() {
         var wanted = state.filter.trim().toLowerCase().replace(/^#/, '');
         var shown = data.channels.filter(function (c) {
@@ -231,13 +241,14 @@
             if (category) rows.push(el('h3', {}, category));
           }
           var here = c.id === current;
-          rows.push(choice('#' + c.name, here ? 'Posts there now' : c.check.ok ? null : 'The bot can’t post here yet',
+          var check = checkOf(c);
+          rows.push(choice('#' + c.name, here ? 'Posts there now' : check.ok ? null : 'The bot can’t post here yet',
             function () {
-              if (c.check.ok) { onpick(c.id); return; }
+              if (check.ok) { onpick(c.id); return; }
               state.blocked = state.blocked === c.id ? null : c.id;
               fill();
-            }, { disabled: here, look: c.check.ok ? '' : 'blocked' }));
-          if (state.blocked === c.id && !c.check.ok) rows.push(fix(c.check, '#' + c.name));
+            }, { disabled: here, look: check.ok ? '' : 'blocked' }));
+          if (state.blocked === c.id && !check.ok) rows.push(fix(check, '#' + c.name));
         });
         if (!shown.length) rows.push(el('p.lead', {}, 'No channel with that name.'));
         box.replaceChildren.apply(box, rows);
@@ -253,8 +264,34 @@
           el('summary', {}, 'I don’t see my channel'),
           el('div.fix.plain', {}, el('p', {}, 'The bot can’t see ' + (data.unseen === 1 ? 'one private channel'
             : data.unseen + ' private channels') + ' here. To use one: edit that channel in Discord > Permissions, '
-            + 'add the role ' + data.bot.role + ', and allow View Channel, Send Messages, Embed Links and Attach Files.'),
+            + 'add the role ' + data.bot.role + ', and allow View Channel, Send Messages, Embed Links'
+            + (need === 'lobby' ? ', Attach Files and Read Message History.' : ' and Attach Files.')),
             button(busy ? 'Checking…' : 'I did it, check again', '', recheck))));
+    }
+
+    // Roles to tick, `max` at most (one at a time when it is 1).
+    function roleList(state, roles, picked, max, changed) {
+      var box = el('fieldset.radios', { disabled: busy });
+      function fill() {
+        var wanted = state.filter.trim().toLowerCase().replace(/^@/, '');
+        box.replaceChildren.apply(box, [el('legend.sr', {}, 'Roles')].concat(roles.filter(function (r) {
+          return !wanted || r.name.toLowerCase().indexOf(wanted) >= 0;
+        }).map(function (r) {
+          var has = picked.indexOf(r.id) >= 0;
+          return el('label.radio', {}, el('input', { type: 'checkbox', checked: has,
+            disabled: !has && max > 1 && picked.length >= max,
+            onchange: function (e) {
+              picked = (max === 1 ? [] : picked.filter(function (id) { return id !== r.id; }))
+                .concat(e.target.checked ? [r.id] : []);
+              if (max === 1 || picked.length >= max - 1) fill();
+              changed(picked);
+            } }), el('strong', {}, '@' + r.name));
+        })));
+      }
+      fill();
+      return [roles.length > 12 && el('input.in', { type: 'text', placeholder: 'Find a role', 'aria-label': 'Find a role',
+        autocomplete: 'off', value: state.filter, oninput: function (e) { state.filter = e.target.value; fill(); } }),
+        roles.length ? box : el('p.lead', {}, 'This server has no roles yet.')];
     }
 
     // ----------------------------------------------------------- add a club
@@ -401,32 +438,42 @@
         }));
     }
 
-    function fixScreen(state) {
-      var post = state.challenges ? data.challenges : clubOf(state);
-      if (!post) return gone();
-      var name = state.challenges ? 'Challenge posts' : post.name;
-      var move = state.challenges ? { name: 'challenges', channelId: null, filter: '' }
-        : { name: 'move', club: state.club, channelId: null, filter: '' };
-      if (post.check && post.check.ok) {
-        return screen('Fixed', name + (state.challenges ? ' go in ' : ' posts in ') + path(post.category, post.channel) + '.',
-          button('Back to the start', 'go.big', function () { home(); }));
-      }
-      return screen(state.challenges ? 'Challenges aren’t getting posted' : name + ': its scores aren’t getting posted', null,
-        post.check && fix(post.check, post.channel && '#' + post.channel),
-        choice('Use another channel', null, function () { go(move); }));
+    // What isn't getting posted, and the screen that gives it another channel.
+    function fixing(state) {
+      if (state.lobby) return lobbyScreens.fixing(state.lobby);
+      var it = state.post ? post(state.post) : clubOf(state);
+      if (!it) return null;
+      return state.post ? { post: it, change: { name: 'post', post: it.id, filter: '' }, ok: it.title + ' go in ',
+        broken: it.title + ' aren’t getting posted' }
+        : { post: it, change: { name: 'move', club: state.club, channelId: null, filter: '' }, ok: it.name + ' posts in ',
+          broken: it.name + ': its scores aren’t getting posted' };
     }
 
-    function challengesScreen(state) {
-      return screen('Where do completed challenges go?', 'Often the channel your scores go to, or a busy one.',
-        channelList(state, data.challenges.channelId, function (id) {
-          run('challenges', { channelId: id }, function () {
-            home('Completed challenges get posted in ' + channelPath(id) + '.');
+    function fixScreen(state) {
+      var it = fixing(state);
+      if (!it) return gone();
+      if (it.post.check && it.post.check.ok) {
+        return screen('Fixed', it.ok + path(it.post.category, it.post.channel) + '.',
+          button('Back to the start', 'go.big', function () { home(); }));
+      }
+      return screen(it.broken, null,
+        it.post.check && fix(it.post.check, it.post.channel && '#' + it.post.channel),
+        choice('Use another channel', null, function () { go(it.change); }));
+    }
+
+    function postScreen(state) {
+      var p = post(state.post);
+      if (!p) return gone();
+      return screen(p.ask, 'Often the channel your scores go to, or a busy one.',
+        channelList(state, p.follows ? null : p.channelId, function (id) {
+          run('post', { post: p.id, channelId: id }, function () {
+            home(p.title + ' get posted in ' + channelPath(id) + '.');
           });
         }));
     }
 
     function gone() {
-      return screen('That club isn’t here any more', 'Somebody removed it in the meantime.',
+      return screen('That isn’t here any more', 'Somebody removed it in the meantime.',
         button('Back to the start', 'go.big', function () { home(); }));
     }
 
@@ -434,12 +481,14 @@
 
     var SCREENS = { home: homeScreen, which: whichScreen, kind: kindScreen, rivalOf: rivalOfScreen, place: placeScreen,
       ready: readyScreen, added: addedScreen, move: moveScreen, remove: removeScreen, fix: fixScreen,
-      challenges: challengesScreen };
-    var leagueScreens = LeagueScreens({ el: el, initials: initials, choice: choice, button: button, screen: screen,
+      post: postScreen };
+    var kit = { el: el, initials: initials, choice: choice, button: button, screen: screen,
       go: go, back: back, show: show, home: home, run: run, draw: draw, channel: channel, channelPath: channelPath,
-      channelList: channelList, where: where,
-      data: function () { return data; }, busy: function () { return busy; } });
-    Object.assign(SCREENS, leagueScreens.screens);
+      channelList: channelList, roleList: roleList, where: where, recheck: recheck,
+      data: function () { return data; }, busy: function () { return busy; } };
+    var leagueScreens = LeagueScreens(kit);
+    var lobbyScreens = LobbyScreens(kit);
+    Object.assign(SCREENS, leagueScreens.screens, lobbyScreens.screens);
 
     function draw(moved) {
       var state = top();

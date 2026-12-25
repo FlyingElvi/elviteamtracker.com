@@ -203,32 +203,12 @@
 
     function teamRolesScreen(state) {
       var s = state.s;
-      var roles = kit.data().roles;
-      var box = el('fieldset.radios', {});
       var on = button('Continue', 'go.big', function () { kit.go({ name: 'teamReady', s: s }); });
-      function fill() {
-        var wanted = state.filter.trim().toLowerCase().replace(/^@/, '');
-        box.replaceChildren.apply(box, [el('legend.sr', {}, 'Management roles')].concat(roles.filter(function (r) {
-          return !wanted || r.name.toLowerCase().indexOf(wanted) >= 0;
-        }).map(function (r) {
-          var has = s.roles.indexOf(r.id) >= 0;
-          return el('label.radio', {}, el('input', { type: 'checkbox', checked: has,
-            disabled: !has && s.roles.length >= MAX_ROLES,
-            onchange: function (e) {
-              s.roles = s.roles.filter(function (id) { return id !== r.id; }).concat(e.target.checked ? [r.id] : []);
-              if (s.roles.length >= MAX_ROLES - 1) fill();
-              label();
-            } }), el('strong', {}, '@' + r.name));
-        })));
-      }
       function label() { on.textContent = s.roles.length ? 'Continue' : 'Only the server’s managers'; }
-      fill();
       label();
       return screen('Who runs ' + s.team.name + '?', 'These roles can use the management panel and make the lineups. '
         + 'People with Manage Server always can. Pick up to ' + MAX_ROLES + '.',
-        roles.length > 12 && el('input.in', { type: 'text', placeholder: 'Find a role', 'aria-label': 'Find a role',
-          autocomplete: 'off', value: state.filter, oninput: function (e) { state.filter = e.target.value; fill(); } }),
-        roles.length ? box : el('p.lead', {}, 'This server has no roles yet.'), on);
+        kit.roleList(state, kit.data().roles, s.roles, MAX_ROLES, function (ids) { s.roles = ids; label(); }), on);
     }
 
     // --------------------------------------------------------- the one save
@@ -250,7 +230,7 @@
           kit.run('league-team', { clubId: s.team.clubId, platform: s.team.platform, leagueId: l.leagueId,
             availabilityChannelId: s.channels.availability, lineupChannelId: s.channels.lineups,
             managementChannelId: s.channels.management, roleIds: s.roles, endSeason: ends }, function () {
-            kit.show([{ name: 'home' }, { name: 'teamSet', s: s }]);
+            kit.show([{ name: 'home' }, { name: 'teamSet', s: s, posted: kit.data().panelPosted }]);
           });
         }, !ready(s)));
     }
@@ -260,7 +240,7 @@
       var team = teams().filter(function (t) { return t.clubId === s.team.clubId && t.platform === s.team.platform; })[0];
       return screen(s.team.name + ' is set for ' + s.league.name, 'Its managers open the weeks and the lineups from '
         + 'a panel in ' + kit.channelPath(s.channels.management) + '.',
-        button(kit.busy() ? 'Posting…' : 'Post Management Panel', 'go.big', function () { postPanel(team); }),
+        !state.posted && button(kit.busy() ? 'Posting…' : 'Post Management Panel', 'go.big', function () { postPanel(team); }),
         waiting().length > 0 && button('Set up another team', 'big', function () { kit.home(); another(); }),
         button('I’m done', 'big', function () { kit.home(); }));
     }

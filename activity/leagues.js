@@ -134,7 +134,7 @@
           var one = g.items.length === 1;
           return choice(g.name, one ? nightsText(g.items[0]) : g.items.map(function (l) { return l.shortName; }).join(', '),
             function () { if (one) pick(s, g.items[0]); else kit.go({ name: 'whichOne', group: g.name, s: s }); },
-            { badge: logo(g.items[0], g.name) });
+            { badge: logo({ icon: g.items[0].groupIcon }, g.name) });
         })),
         choice('My league isn’t here', 'Create it, it takes a minute.', function () {
           kit.go({ name: 'newName', add: { s: s, name: '', mode: null, nights: [], times: [''], zone: 'America/Toronto',

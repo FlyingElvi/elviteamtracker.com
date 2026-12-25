@@ -1,107 +1,106 @@
-// The Activity hello-world (Dec 24 2026): proves the pipe, nothing else.
-// Page -> Discord's proxy -> our site (these files), our API (/api) and the
-// identity server (/id). The page never says who it is: Discord gives it a
-// one-time code, our server checks that code and answers.
-// The Discord kit (discord-sdk.js) is @discord/embedded-app-sdk 2.5.0
-// bundled into one file: Discord blocks outside CDNs inside an Activity.
+// The Discord Activity shell: who is here and in which server, then the panel.
+// Page -> Discord's proxy -> our site (these files) and our server (/id). The
+// page never says who it is: Discord gives it a one-time code, our server
+// checks that code and answers with a session.
+// The Discord kit (discord-sdk.js) is @discord/embedded-app-sdk 2.5.0 bundled
+// into one file: Discord blocks outside CDNs inside an Activity.
 (function () {
   'use strict';
 
+  var root = document.getElementById('app');
   // Inside Discord the host is <application id>.discordsays.com, so the same
   // page serves the dev bot and the real one.
   var CLIENT_ID = (/^(\d+)\.discordsays\.com$/.exec(location.hostname) || [])[1];
+  var sdk = null;
+  var session = null;
 
-  function set(id, state, text) {
-    var li = document.getElementById(id);
-    li.className = state;
-    li.querySelector('span').textContent = text || '';
+  function message(title, text, retry) {
+    var box = document.createElement('main');
+    box.className = 'sp-center';
+    var h = document.createElement('h1');
+    h.textContent = title;
+    var p = document.createElement('p');
+    p.textContent = text;
+    box.append(h, p);
+    if (retry) {
+      var b = document.createElement('button');
+      b.className = 'sp-btn go';
+      b.textContent = 'Try again';
+      b.onclick = start;
+      box.append(b);
+    }
+    root.replaceChildren(box);
   }
 
-  function timeout(promise, ms, what) {
+  function timeout(promise, ms) {
     return Promise.race([promise, new Promise(function (_, reject) {
-      setTimeout(function () { reject(new Error(what + ' timed out after ' + (ms / 1000) + ' s')); }, ms);
+      setTimeout(function () { reject(new Error('That took too long. Try again.')); }, ms);
     })]);
   }
 
-  // One GET, a short answer either way: status + the first bytes of the body.
-  function probe(path) {
-    return timeout(fetch(path, { cache: 'no-store' }), 8000, path).then(function (res) {
-      return res.text().then(function (body) {
-        return { path: path, ok: res.ok && body.indexOf('"ok"') >= 0, status: res.status,
-                 body: body.slice(0, 60) };
+  function call(method, path, body) {
+    var headers = {};
+    if (session) headers.Authorization = 'Bearer ' + session;
+    if (body) headers['Content-Type'] = 'application/json';
+    return timeout(fetch('/id' + path, { method: method, headers: headers, cache: 'no-store',
+      body: body ? JSON.stringify(body) : undefined }), 30000).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (out) {
+        if (res.ok) return out;
+        var err = new Error(out.error || 'Something went wrong. Try again in a moment.');
+        err.status = res.status;
+        throw err;
       });
-    }, function (err) {
-      return { path: path, ok: false, status: 0, body: String(err && err.message || err) };
-    });
-  }
-
-  set('s-page', 'ok', location.host);
-
-  var inDiscord = /[?&]frame_id=/.test(location.search);
-  if (!inDiscord) {
-    set('s-sdk', 'bad', 'Not inside Discord. Open this from the Launch command of the bot.');
-    set('s-where', 'wait', 'skipped');
-    set('s-api', 'wait', 'skipped');
-    set('s-me', 'wait', 'skipped');
-    set('s-mgr', 'wait', 'skipped');
-    return;
-  }
-
-  // JSON in, JSON out; an error answer becomes a readable Error.
-  function call(path, options) {
-    return timeout(fetch(path, options), 15000, path).then(function (res) {
-      return res.json().then(function (body) {
-        if (!res.ok) throw new Error(path + ' -> ' + res.status + ' ' + (body.error || ''));
-        return body;
-      }, function () { throw new Error(path + ' -> ' + res.status + ', not JSON'); });
     });
   }
 
   // Discord asks the person once; our server turns the code into a session.
   function signIn() {
+    session = null;
     return sdk.commands.authorize({
       client_id: CLIENT_ID, response_type: 'code', state: '', prompt: 'none', scope: ['identify']
     }).then(function (answer) {
-      return call('/id/session', { method: 'POST', cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: answer.code }) });
-    }).then(function (opened) {
-      return call('/id/me', { cache: 'no-store', headers: { Authorization: 'Bearer ' + opened.session } });
+      return call('POST', '/session', { code: answer.code });
+    }).then(function (opened) { session = opened.session; });
+  }
+
+  // A session lasts an hour: past it, sign in again and repeat, once.
+  function signedIn(method, path, body) {
+    return call(method, path, body).catch(function (err) {
+      if (err.status !== 401) throw err;
+      return signIn().then(function () { return call(method, path, body); });
     });
   }
 
-  var sdk;
-  try {
-    sdk = new DiscordKit.DiscordSDK(CLIENT_ID);
-  } catch (err) {
-    set('s-sdk', 'bad', String(err && err.message || err));
-    return;
+  function start() {
+    message('Loading…', '');
+    if (!CLIENT_ID || !/[?&]frame_id=/.test(location.search)) {
+      message('Open this in Discord', 'This page runs inside Discord, from the bot’s own buttons.');
+      return;
+    }
+    try {
+      sdk = sdk || new DiscordKit.DiscordSDK(CLIENT_ID);
+    } catch (err) {
+      message('Discord didn’t answer', String(err && err.message || err), true);
+      return;
+    }
+    timeout(sdk.ready(), 15000).then(function () {
+      if (!sdk.guildId) {
+        message('Open this in a server', 'The setup is for one Discord server: open it from a channel there.');
+        return null;
+      }
+      var base = '/servers/' + sdk.guildId + '/';
+      return signIn().then(function () {
+        return ServerPanel.mount(root, {
+          setup: function () { return signedIn('GET', base + 'setup'); },
+          search: function (name) { return signedIn('GET', base + 'search?name=' + encodeURIComponent(name)); },
+          send: function (action, body) { return signedIn('POST', base + action, body); }
+        });
+      });
+    }).catch(function (err) {
+      if (err && err.status === 403) message('For server managers', err.message);
+      else message('Couldn’t open the setup', String(err && err.message || err), true);
+    });
   }
 
-  timeout(sdk.ready(), 15000, 'ready()').then(function () {
-    set('s-sdk', 'ok', 'kit 2.5.0, platform ' + (sdk.platform || '?'));
-    set('s-where', sdk.guildId ? 'ok' : 'bad',
-        'server ' + (sdk.guildId || 'none') + ', channel ' + (sdk.channelId || 'none'));
-  }, function (err) {
-    set('s-sdk', 'bad', String(err && err.message || err));
-    set('s-where', 'wait', 'skipped');
-  }).then(function () {
-    // The mapping /api -> api.elviteamtracker.com, with and without the
-    // /.proxy prefix: the docs show both, this tells which one is real.
-    return Promise.all([probe('/api/health'), probe('/.proxy/api/health')]);
-  }).then(function (results) {
-    var good = results.filter(function (r) { return r.ok; });
-    var text = results.map(function (r) {
-      return r.path + ' -> ' + (r.status || 'no answer') + ' ' + r.body;
-    }).join('  |  ');
-    set('s-api', good.length ? 'ok' : 'bad', text);
-    return signIn();
-  }).then(function (me) {
-    set('s-me', 'ok', 'Hello ' + me.name);
-    var here = me.servers.filter(function (g) { return g.id === sdk.guildId; })[0];
-    set('s-mgr', here ? 'ok' : 'bad', !here ? 'The bot does not see you in this server.'
-        : (here.manager ? 'Yes, you manage ' : 'No, you are a member of ') + here.name);
-  }).catch(function (err) {
-    set('s-me', 'bad', String(err && err.message || err));
-    set('s-mgr', 'wait', 'skipped');
-  });
+  start();
 })();

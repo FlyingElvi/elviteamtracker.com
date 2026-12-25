@@ -521,7 +521,9 @@ function pillGroups() {
   for (const x of all) {
     const f = famOf(x), items = f ? all.filter((y) => famOf(y) === f) : [];
     if (items.length < 2) out.push({ x });
-    else if (items[0] === x) out.push({ fam: f, items });
+    else if (items[0] === x) {
+      out.push({ fam: f, logo: items.find((y) => y.groupLogo)?.groupLogo ?? x.leagueLogo, items: [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)) });
+    }
   }
   return out;
 }
@@ -534,7 +536,7 @@ function renderPicker() {
   const inFam = (g) => g.items.some((x) => x.league === sel.league);
   const fam = groups.find((g) => g.fam && g.fam === famOpen) ?? groups.find((g) => g.fam && inFam(g));
   $('chips').innerHTML = `<div class="pk">${groups.map((g) => (g.fam
-      ? `<button class="chip fam${inFam(g) ? ' on' : ''}" data-fam="${g.fam}">${lgImg(g.items[0])}${esc(leagueLabel(g.fam))} <span class="caret">&#9662;</span></button>`
+      ? `<button class="chip fam${inFam(g) ? ' on' : ''}" data-fam="${g.fam}">${lgImg({ leagueLogo: g.logo })}${esc(leagueLabel(g.fam))} <span class="caret">&#9662;</span></button>`
       : pill(g.x, false))).join('')}</div>`
     + (fam ? `<div class="pk sub">${fam.items.map((x) => pill(x, true)).join('')}</div>` : '')
     + (sel.otherTeams.length ? `<div class="alt">Also played for ${sel.otherTeams.map((t) => esc(t.name)).join(', ')} this season &mdash; see My teams</div>` : '');

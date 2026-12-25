@@ -70,21 +70,35 @@
 
     function homeSection() {
       var all = teams();
-      var set = all.filter(function (t) { return t.leagueId; });
+      var set = all.filter(configured);
       return el('section', {}, el('h2', {}, 'Leagues'),
         (!all.length || waiting().length > 0) && choice(set.length ? 'Set up another team' : 'Play in a league',
           !all.length ? 'Add your own team first, then pick its league.'
             : 'Weekly availability, lineups and a management panel for your team.',
           another, { disabled: !all.length }),
         set.length > 0 && el('ul.clubs', {}, set.map(function (t) {
-          return el('li.club', {}, logo(t, t.league),
-            el('div.club-main', {}, el('strong', {}, t.name), el('small', {}, t.league),
+          return el('li.club', {}, logo(t, t.league || t.name),
+            el('div.club-main', {}, el('strong', {}, t.name), el('small', {}, t.league || 'No league picked yet'),
               !ready(from(t)) && el('span.where.no', {}, 'A channel is missing')),
-            el('div.club-acts', {}, button('Change', '', function () { start(t); })));
+            el('div.club-acts', {},
+              usable(t.managementChannelId) && button('Post Management Panel', '', function () { postPanel(t); }),
+              button('Change', '', function () { start(t); })));
         })));
     }
 
-    function waiting() { return teams().filter(function (t) { return !t.leagueId; }); }
+    // Set up before this page existed, a team can have its channels and no league.
+    function configured(t) {
+      return !!(t.leagueId || t.availabilityChannelId || t.lineupChannelId || t.managementChannelId);
+    }
+    function waiting() { return teams().filter(function (t) { return !configured(t); }); }
+
+    // The team's one message in Discord: its button opens the weeks and lineups.
+    function postPanel(team) {
+      var at = kit.channelPath(from(team).channels.management);
+      kit.run('panel', { clubId: team.clubId, platform: team.platform }, function () {
+        kit.home(team.name + '’s management panel is in ' + at + '.');
+      });
+    }
     function another() {
       if (waiting().length === 1) start(waiting()[0]);
       else kit.go({ name: 'whichTeam' });
@@ -241,11 +255,12 @@
 
     function teamSetScreen(state) {
       var s = state.s;
-      return screen(s.team.name + ' is set for ' + s.league.name, 'Its management panel shows up in '
-        + kit.channelPath(s.channels.management) + ' in a few seconds. ' + (s.team.running ? 'Its season goes on from there.'
-          : 'That’s where you start the season, then each week.'),
+      var team = teams().filter(function (t) { return t.clubId === s.team.clubId && t.platform === s.team.platform; })[0];
+      return screen(s.team.name + ' is set for ' + s.league.name, 'Its managers open the weeks and the lineups from '
+        + 'a panel in ' + kit.channelPath(s.channels.management) + '.',
+        button(kit.busy() ? 'Posting…' : 'Post Management Panel', 'go.big', function () { postPanel(team); }),
         waiting().length > 0 && button('Set up another team', 'big', function () { kit.home(); another(); }),
-        button('I’m done', 'go.big', function () { kit.home(); }));
+        button('I’m done', 'big', function () { kit.home(); }));
     }
 
     function facts(rows) {

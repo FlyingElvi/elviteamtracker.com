@@ -1,4 +1,5 @@
-// The Discord Activity shell: who is here and in which server, then the panel.
+// The Discord Activity shell: who is here, in which server, and what they came
+// for: the server setup, or one team's weeks and lineups (the Manage page).
 // Page -> Discord's proxy -> our site (these files) and our server (/id). The
 // page never says who it is: Discord gives it a one-time code, our server
 // checks that code and answers with a session.
@@ -13,6 +14,7 @@
   var CLIENT_ID = (/^(\d+)\.discordsays\.com$/.exec(location.hostname) || [])[1];
   var sdk = null;
   var session = null;
+  var files = null;                 // where the Manage page's own files are, for this person
 
   function message(title, text, retry) {
     var box = document.createElement('main');
@@ -60,7 +62,7 @@
       client_id: CLIENT_ID, response_type: 'code', state: '', prompt: 'none', scope: ['identify']
     }).then(function (answer) {
       return call('POST', '/session', { code: answer.code });
-    }).then(function (opened) { session = opened.session; });
+    }).then(function (opened) { session = opened.session; files = '/id/files/' + opened.files; });
   }
 
   // A session lasts an hour: past it, sign in again and repeat, once.
@@ -89,7 +91,17 @@
         return null;
       }
       var base = '/servers/' + sdk.guildId + '/';
-      return signIn().then(function () {
+      return signIn().then(function () { return signedIn('GET', base + 'start'); }).then(function (who) {
+        // What they clicked in Discord, else what this page showed before a
+        // refresh, else the setup, or their team when they only run one.
+        var kept = /^#team=(\d+)$/.exec(location.hash);
+        var wanted = who.asked ? who.asked.team : kept ? Number(kept[1]) : 0;
+        var team = who.teams.filter(function (t) { return t.team === wanted; })[0];
+        if (!team && !who.manager && who.teams.length === 1) team = who.teams[0];
+        watch(base, who.asked ? who.asked.at : 0, team ? team.team : 0);
+        if (team) return manage(base, team);
+        if (location.hash) clean();
+        if (!who.manager && who.teams.length) return pickTeam(base, who.teams);
         return ServerPanel.mount(root, {
           setup: function () { return signedIn('GET', base + 'setup'); },
           search: function (name) { return signedIn('GET', base + 'search?name=' + encodeURIComponent(name)); },
@@ -97,10 +109,92 @@
         });
       });
     }).catch(function (err) {
-      if (err && err.status === 403) message('For server managers', err.message);
-      else message('Couldn’t open the setup', String(err && err.message || err), true);
+      if (err && err.status === 403) message('For managers', err.message);
+      else message('Couldn’t open this', String(err && err.message || err), true);
     });
   }
+
+  // The address without what the Manage page keeps in it. The rest is Discord's.
+  function clean() {
+    var url = new URL(location.href);
+    url.searchParams.delete('view');
+    url.hash = '';
+    history.replaceState(null, '', url);
+  }
+
+  // A click on another button in Discord brings this page back as it was: when
+  // it asks for something else, start over on that.
+  var watching = null;
+  function watch(base, at, team) {
+    clearInterval(watching);
+    watching = setInterval(function () {
+      if (document.hidden) return;
+      signedIn('GET', base + 'asked').then(function (now) {
+        if (!now.asked || now.asked.at <= at) return;
+        at = now.asked.at;
+        if (now.asked.team === team) return;
+        clean();
+        location.reload();
+      }, function () { /* next time */ });
+    }, 4000);
+  }
+
+  // Runs several teams, not the server.
+  function pickTeam(base, teams) {
+    message('Which team?', '');
+    var box = root.firstChild;
+    box.lastChild.remove();
+    teams.forEach(function (t) {
+      var b = document.createElement('button');
+      b.className = 'btn big';
+      b.textContent = t.name;
+      b.onclick = function () { location.hash = 'team=' + t.team; location.reload(); };
+      box.append(b);
+    });
+  }
+
+  // The site's Manage page (served by our server, for this person), on one team.
+  function manage(base, team) {
+    history.replaceState(null, '', '#team=' + team.team);
+    var frame = document.createElement('main');
+    frame.id = 'members';
+    var wrap = document.createElement('div');
+    wrap.className = 'wrap';
+    var wait = document.createElement('p');
+    wait.className = 'members-wait';
+    wait.textContent = 'Loading…';
+    wrap.append(wait);
+    frame.append(wrap);
+    root.replaceChildren(frame);
+    window.ManageHost = {
+      files: files,
+      call: function (method, path, body) {
+        return signedIn(method, base + 'manage/' + team.team + '/' + path.replace(/^\/(manage\/)?/, ''), body);
+      }
+    };
+    // Its look takes the setup's place: both name things .btn and .in.
+    var css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = files + '/manage/app.css';
+    document.getElementById('panel-css').replaceWith(css);
+    return new Promise(function (done, failed) {
+      var app = document.createElement('script');
+      app.type = 'module';
+      app.src = files + '/manage/app.js';
+      app.onload = done;
+      app.onerror = function () { failed(new Error('The page didn’t load. Try again in a moment.')); };
+      document.body.append(app);
+    });
+  }
+
+  // Discord keeps an Activity on its own page: a link goes to the person's browser.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[target=_blank]');
+    if (!a || !sdk) return;
+    e.preventDefault();
+    sdk.commands.openExternalLink({ url: new URL(a.getAttribute('href'), 'https://elviteamtracker.com').href })
+      .catch(function () { /* they said no */ });
+  });
 
   start();
 })();

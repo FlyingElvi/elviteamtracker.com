@@ -44,7 +44,7 @@
             el('small', {}, 'Only for the people of a role.'),
             lobby().roles.length ? el('span.where', {}, lobby().roles.map(function (r) { return '@' + r.name; }).join(', '))
               : el('span.where.off', {}, 'Any role'),
-            lobby().roles.filter(trouble).map(function (r) { return el('span.where.no', {}, trouble(r)); })),
+            troubles().map(function (t) { return el('span.where.no', {}, t); })),
           el('div.club-acts', {}, button('Change', '', function () {
             kit.go(lobby().roles.length ? { name: 'lobbyRoles' } : pickRoles());
           })))));
@@ -152,6 +152,11 @@
       return r.gone ? 'A role was deleted, pick the roles again'
         : r.channelId != null && !r.check.ok ? 'Requests for @' + r.name + ' can’t be posted'
         : !r.pings ? 'Requests don’t ping @' + r.name : null;
+    }
+    // On the home, one line when several roles have something wrong.
+    function troubles() {
+      var all = lobby().roles.filter(trouble);
+      return all.length > 1 ? [all.length + ' of these roles need a fix'] : all.map(trouble);
     }
     function first(r) { return r.channelId != null ? kit.where(r) : 'With all the others'; }
     function openers(r) { return 'People with ' + at([r.name].concat(r.unlockedByName || [])); }

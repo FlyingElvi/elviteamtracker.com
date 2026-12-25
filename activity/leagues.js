@@ -14,7 +14,7 @@
   var ZONES = [['America/Halifax', 'Atlantic'], ['America/Toronto', 'Eastern'], ['America/Chicago', 'Central'],
     ['America/Denver', 'Mountain'], ['America/Los_Angeles', 'Pacific'], ['Europe/London', 'UK'],
     ['Europe/Paris', 'Central Europe'], ['Europe/Helsinki', 'Eastern Europe']];
-  var AGREE = 'The two teams agree on the night';
+  var AGREE = 'Negotiated, the two teams agree on the night';
 
   function clock(hhmm) {
     var h = Number(hhmm.slice(0, 2));
@@ -282,12 +282,12 @@
 
     function newHowScreen(state) {
       var add = state.add;
-      return screen('Who decides when a game is played?', null, el('div.list', {},
-        choice('The league', 'It gives the night, the time and the opponent.', function () {
+      return screen('How are the games scheduled?', null, el('div.list', {},
+        choice('Fixed Schedule', 'The league gives the night, the time and the opponent.', function () {
           add.mode = 'fixed';
           kit.go({ name: 'newNights', add: add });
         }),
-        choice('The two teams', 'The league gives the opponent, the teams agree on a night.', function () {
+        choice('Negotiated', 'The league gives the opponent, the teams agree on a night.', function () {
           add.mode = 'negotiated';
           add.nights = [];
           kit.go({ name: 'newTimes', add: add });

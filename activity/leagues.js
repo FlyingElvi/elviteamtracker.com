@@ -1,7 +1,12 @@
-// The server's leagues (Dec 25), a page of the server setup panel (panel.js
-// hands it its pieces). Two questions: which league, then which one of it when
-// it has several (ITHL NA > Sweat). What we know of a league is never asked.
-// A league we don't know gets created here, and we hear about it.
+// Putting a team in a league (Dec 25), a page of the server setup panel
+// (panel.js hands it its pieces). In elvis's order: which club (only when the
+// server has several teams), which league, which one of it when it has several
+// (ITHL NA > Sweat), its three channels, its management roles. What we know of
+// a league is never asked. One we don't know gets created on the way, then the
+// setup goes on with it.
+//
+// The answers travel from screen to screen in one object, `s`: { team, league,
+// channels: { availability, lineups, management }, roles }.
 (function () {
   'use strict';
 
@@ -30,8 +35,14 @@
     var choice = kit.choice;
     var screen = kit.screen;
     var button = kit.button;
-    function mine() { return kit.data().leagues.mine; }
-    function isMine(league) { return mine().some(function (l) { return l.leagueId === league.leagueId; }); }
+    function leagues() { return kit.data().leagues.leagues; }
+    // The server's own teams, under the names the home shows.
+    function teams() {
+      return kit.data().leagues.teams.map(function (t) {
+        var club = kit.data().clubs.filter(function (c) { return c.clubId === t.clubId && c.platform === t.platform; })[0];
+        return Object.assign({ name: club ? club.name : 'Club ' + t.clubId }, t);
+      });
+    }
 
     // Its logo; its initials when it has none, or when the image won't load.
     function logo(league, name) {
@@ -46,7 +57,7 @@
     // The leagues as people name them: the sub-leagues of one are one answer.
     function groups() {
       var out = [];
-      kit.data().leagues.known.forEach(function (l) {
+      leagues().forEach(function (l) {
         var name = l.group || l.name;
         var g = out.filter(function (x) { return x.name === name; })[0];
         if (!g) out.push(g = { name: name, items: [] });
@@ -55,45 +66,186 @@
       return out;
     }
 
-    function leaguesScreen(state) {
-      var list = mine();
-      return screen('Your server’s leagues', list.length ? null : 'None yet. Add the one your teams play in.',
-        state.note && el('p.done', { role: 'status' }, state.note),
-        choice('Add a league', list.length ? null : 'Pick it from the list, we know how most of them run.',
-          function () { kit.go({ name: 'whichLeague' }); }, { look: 'main' }),
-        list.length > 0 && el('ul.clubs', {}, list.map(function (l) {
-          return el('li.club', {}, logo(l, l.name),
-            el('div.club-main', {}, el('strong', {}, l.name), el('small', {}, nightsText(l)),
-              l.waiting && el('small', {}, 'Created here, we’re looking at it')),
-            !l.inUse && el('div.club-acts', {}, button('Remove', 'stop', function () {
-              kit.go({ name: 'removeLeague', league: l });
-            })));
+    // --------------------------------------------------------------- home
+
+    function homeSection() {
+      var all = teams();
+      var set = all.filter(function (t) { return t.leagueId; });
+      return el('section', {}, el('h2', {}, 'Leagues'),
+        (!all.length || waiting().length > 0) && choice(set.length ? 'Set up another team' : 'Play in a league',
+          !all.length ? 'Add your own team first, then pick its league.'
+            : 'Weekly availability, lineups and a management panel for your team.',
+          another, { disabled: !all.length }),
+        set.length > 0 && el('ul.clubs', {}, set.map(function (t) {
+          return el('li.club', {}, logo(t, t.league),
+            el('div.club-main', {}, el('strong', {}, t.name), el('small', {}, t.league),
+              !ready(from(t)) && el('span.where.no', {}, 'A channel is missing')),
+            el('div.club-acts', {}, button('Change', '', function () { start(t); })));
         })));
     }
 
-    function whichLeagueScreen() {
-      return screen('Which league?', null,
+    function waiting() { return teams().filter(function (t) { return !t.leagueId; }); }
+    function another() {
+      if (waiting().length === 1) start(waiting()[0]);
+      else kit.go({ name: 'whichTeam' });
+    }
+
+    // What a team already has: only what is still there in Discord.
+    function from(team) {
+      function kept(id) { return kit.channel(id) ? id : null; }
+      return { team: team,
+        league: leagues().filter(function (l) { return l.leagueId === team.leagueId; })[0] || null,
+        channels: { availability: kept(team.availabilityChannelId), lineups: kept(team.lineupChannelId),
+          management: kept(team.managementChannelId) },
+        roles: team.roleIds.filter(function (id) { return kit.data().roles.some(function (r) { return r.id === id; }); }) };
+    }
+
+    // A team already in a league: its channels and roles, or its league.
+    function start(team) {
+      var s = from(team);
+      kit.go(s.league ? { name: 'teamLeague', s: s } : { name: 'whichLeague', s: s });
+    }
+
+    // ---------------------------------------------------- 1. which club
+
+    function whichTeamScreen() {
+      return screen('Which club?', null, el('div.list', {}, waiting().map(function (t) {
+        return choice(t.name, null, function () { start(t); });
+      })));
+    }
+
+    function teamLeagueScreen(state) {
+      var s = state.s;
+      return screen(s.team.name + ' plays in ' + s.league.name, 'What do you want to change?', el('div.list', {},
+        choice('Its channels and managers', null, function () { kit.go({ name: 'teamChannels', s: s }); }),
+        choice('Its league', s.team.running
+          ? 'Its season is running. End it first, from its management panel in Discord.' : 'A team plays in one league at a time.',
+          function () { kit.go({ name: 'whichLeague', s: s }); }, { disabled: s.team.running })));
+    }
+
+    // ----------------------------------------- 2 and 3. which league, which one
+
+    function pick(s, league) { s.league = league; kit.go({ name: 'teamChannels', s: s }); }
+
+    function whichLeagueScreen(state) {
+      var s = state.s;
+      return screen('Which league does ' + s.team.name + ' play in?', null,
         el('div.list', {}, groups().map(function (g) {
           var one = g.items.length === 1;
-          // A league with several always opens: the answer is on the next screen.
-          var here = one && isMine(g.items[0]);
           return choice(g.name, one ? nightsText(g.items[0]) : g.items.map(function (l) { return l.shortName; }).join(', '),
-            function () { kit.go(one ? { name: 'leagueReady', league: g.items[0] } : { name: 'whichOne', group: g.name }); },
-            { badge: logo(g.items[0], g.name), disabled: here, tag: here ? 'Already here' : null });
+            function () { if (one) pick(s, g.items[0]); else kit.go({ name: 'whichOne', group: g.name, s: s }); },
+            { badge: logo(g.items[0], g.name) });
         })),
         choice('My league isn’t here', 'Create it, it takes a minute.', function () {
-          kit.go({ name: 'newName', add: { name: '', mode: null, nights: [], times: [''], zone: 'America/Toronto', site: '' } });
+          kit.go({ name: 'newName', add: { s: s, name: '', mode: null, nights: [], times: [''], zone: 'America/Toronto',
+            site: '' } });
         }, { look: 'other' }));
     }
 
     function whichOneScreen(state) {
       var g = groups().filter(function (x) { return x.name === state.group; })[0];
-      return screen('Which one in ' + state.group + '?', 'If your teams play in several, add them one at a time.',
+      return screen('Which one in ' + state.group + '?', null,
         el('div.list', {}, g.items.map(function (l) {
-          var here = isMine(l);
-          return choice(l.shortName, null, function () { kit.go({ name: 'leagueReady', league: l }); },
-            { badge: logo(l, l.shortName), disabled: here, tag: here ? 'Already here' : null });
+          return choice(l.shortName, null, function () { pick(state.s, l); }, { badge: logo(l, l.shortName) });
         })));
+    }
+
+    // ------------------------------------------------------- 4. the channels
+
+    var PLACES = [
+      { id: 'availability', title: 'Availability', text: 'Where players say which nights they can play.' },
+      { id: 'lineups', title: 'Lineups', text: 'Where the lineup of each game gets posted.' },
+      { id: 'management', title: 'Management', text: 'Where your managers run the week. Best in a private channel.' }
+    ];
+
+    function usable(id) { var c = id && kit.channel(id); return !!c && c.check.ok; }
+    function ready(s) { return PLACES.every(function (p) { return usable(s.channels[p.id]); }); }
+
+    function where(id) {
+      var c = kit.channel(id);
+      return kit.where({ channelId: id, channel: c && c.name, category: c && c.category, check: c ? c.check : { ok: false } });
+    }
+
+    function teamChannelsScreen(state) {
+      var s = state.s;
+      return screen('Where does it all go?', 'Three channels run ' + s.team.name + '’s season. Two can be the same.',
+        state.note && el('p.done', { role: 'status' }, state.note),
+        el('div.list', {}, PLACES.map(function (p) {
+          return choice(p.title, p.text, function () { kit.go({ name: 'teamChannel', s: s, place: p, filter: '' }); },
+            { extra: s.channels[p.id] ? where(s.channels[p.id]) : el('span.pick', {}, 'Choose a channel') });
+        })),
+        button('Continue', 'go.big', function () { kit.go({ name: 'teamRoles', s: s, filter: '' }); }, !ready(s)));
+    }
+
+    function teamChannelScreen(state) {
+      return screen(state.place.title, state.place.text, kit.channelList(state, null, function (id) {
+        state.s.channels[state.place.id] = id;
+        kit.back();
+      }));
+    }
+
+    // ---------------------------------------------------------- 5. the roles
+
+    var MAX_ROLES = 5;
+
+    function teamRolesScreen(state) {
+      var s = state.s;
+      var roles = kit.data().roles;
+      var box = el('fieldset.radios', {});
+      var on = button('Continue', 'go.big', function () { kit.go({ name: 'teamReady', s: s }); });
+      function fill() {
+        var wanted = state.filter.trim().toLowerCase().replace(/^@/, '');
+        box.replaceChildren.apply(box, [el('legend.sr', {}, 'Management roles')].concat(roles.filter(function (r) {
+          return !wanted || r.name.toLowerCase().indexOf(wanted) >= 0;
+        }).map(function (r) {
+          var has = s.roles.indexOf(r.id) >= 0;
+          return el('label.radio', {}, el('input', { type: 'checkbox', checked: has,
+            disabled: !has && s.roles.length >= MAX_ROLES,
+            onchange: function (e) {
+              s.roles = s.roles.filter(function (id) { return id !== r.id; }).concat(e.target.checked ? [r.id] : []);
+              if (s.roles.length >= MAX_ROLES - 1) fill();
+              label();
+            } }), el('strong', {}, '@' + r.name));
+        })));
+      }
+      function label() { on.textContent = s.roles.length ? 'Continue' : 'Only the server’s managers'; }
+      fill();
+      label();
+      return screen('Who runs ' + s.team.name + '?', 'These roles can use the management panel and make the lineups. '
+        + 'People with Manage Server always can. Pick up to ' + MAX_ROLES + '.',
+        roles.length > 12 && el('input.in', { type: 'text', placeholder: 'Find a role', 'aria-label': 'Find a role',
+          autocomplete: 'off', value: state.filter, oninput: function (e) { state.filter = e.target.value; fill(); } }),
+        roles.length ? box : el('p.lead', {}, 'This server has no roles yet.'), on);
+    }
+
+    // --------------------------------------------------------- the one save
+
+    function teamReadyScreen(state) {
+      var s = state.s;
+      var l = s.league;
+      return screen('All good?', null,
+        facts([['Club', s.team.name], ['League', l.name], ['Nights', nightsText(l)],
+          ['Times', l.gameTimes && l.gameTimes + ' (' + zoneName(l.timezone || 'America/Toronto') + ')']]
+          .concat(PLACES.map(function (p) { return [p.title, where(s.channels[p.id])]; }))
+          .concat([['Run by', s.roles.length ? s.roles.map(function (id) {
+            return '@' + kit.data().roles.filter(function (r) { return r.id === id; })[0].name;
+          }).join(', ') : 'The server’s managers']])),
+        button(kit.busy() ? 'Saving…' : 'Set it up', 'go.big', function () {
+          kit.run('league-team', { clubId: s.team.clubId, platform: s.team.platform, leagueId: l.leagueId,
+            availabilityChannelId: s.channels.availability, lineupChannelId: s.channels.lineups,
+            managementChannelId: s.channels.management, roleIds: s.roles }, function () {
+            kit.show([{ name: 'home' }, { name: 'teamSet', s: s }]);
+          });
+        }, !ready(s)));
+    }
+
+    function teamSetScreen(state) {
+      var s = state.s;
+      return screen(s.team.name + ' is set for ' + s.league.name, 'Its management panel shows up in '
+        + kit.channelPath(s.channels.management) + ' in a few seconds. ' + (s.team.running ? 'Its season goes on from there.'
+          : 'That’s where you start the season, then each week.'),
+        waiting().length > 0 && button('Set up another team', 'big', function () { kit.home(); another(); }),
+        button('I’m done', 'go.big', function () { kit.home(); }));
     }
 
     function facts(rows) {
@@ -102,46 +254,13 @@
       }));
     }
 
-    function added(name, created) {
-      kit.show([{ name: 'home' }, { name: 'leagues' }, { name: 'leagueAdded', league: name, created: created }]);
-    }
-
-    function leagueReadyScreen(state) {
-      var l = state.league;
-      return screen('All good?', 'This is what we know of it. Nothing else to fill in.',
-        facts([['League', l.name], ['Nights', nightsText(l)],
-          ['Times', l.gameTimes && l.gameTimes + ' (' + zoneName(l.timezone || 'America/Toronto') + ')']]),
-        button(kit.busy() ? 'Adding…' : 'Add ' + l.name, 'go.big', function () {
-          kit.run('league-add', { leagueId: l.leagueId }, function () { added(l.name); });
-        }));
-    }
-
-    function leagueAddedScreen(state) {
-      return screen(state.league + ' is in', state.created
-        ? 'It works for your server right away. We got the news too: we check it, then every server can pick it.' : null,
-        button('Add another league', 'big', function () {
-          kit.show([{ name: 'home' }, { name: 'leagues' }, { name: 'whichLeague' }]);
-        }),
-        button('I’m done', 'go.big', function () { kit.home(); }));
-    }
-
-    function removeLeagueScreen(state) {
-      var l = state.league;
-      return screen('Remove ' + l.name + '?', 'Only from this server’s list. You can add it back any time.',
-        button(kit.busy() ? 'Removing…' : 'Remove ' + l.name, 'stop.big', function () {
-          kit.run('league-remove', { leagueId: l.leagueId }, function () {
-            kit.show([{ name: 'home' }, { name: 'leagues', note: l.name + ' is removed.' }]);
-          });
-        }));
-    }
-
     // -------------------------------------------------- one we don't know
 
     function newNameScreen(state) {
       var add = state.add;
       function known() {
         var wanted = add.name.trim().toLowerCase().replace(/\s+/g, ' ');
-        return kit.data().leagues.known.filter(function (l) {
+        return leagues().filter(function (l) {
           return l.name.toLowerCase() === wanted || (l.group || '').toLowerCase() === wanted;
         })[0];
       }
@@ -149,8 +268,8 @@
         var name = add.name.trim();
         var hit = known();
         if (hit) {
-          kit.go(hit.name.toLowerCase() === name.toLowerCase() ? { name: 'leagueReady', league: hit }
-            : { name: 'whichOne', group: hit.group });
+          if (hit.name.toLowerCase() === name.toLowerCase()) pick(add.s, hit);
+          else kit.go({ name: 'whichOne', group: hit.group, s: add.s });
         } else if (name.length >= 2) kit.go({ name: 'newHow', add: add });
       }
       var on = button('Continue', 'go.big', next, add.name.trim().length < 2);
@@ -245,13 +364,19 @@
           ['Site', add.site || 'None']]),
         button(kit.busy() ? 'Creating…' : 'Create ' + name, 'go.big', function () {
           kit.run('league-new', { name: name, scheduleMode: add.mode, nights: add.nights, times: add.times,
-            timezone: add.zone, site: add.site }, function () { added(name, true); });
+            timezone: add.zone, site: add.site }, function () {
+            // On with the setup, the new league picked.
+            add.s.league = leagues().filter(function (l) { return l.name.toLowerCase() === name.replace(/\s+/g, ' ').toLowerCase(); })[0];
+            kit.show([{ name: 'home' }, { name: 'whichLeague', s: add.s }, { name: 'teamChannels', s: add.s,
+              note: name + ' is created, it works for your server right away. We got the news too.' }]);
+          });
         }));
     }
 
-    return { leagues: leaguesScreen, whichLeague: whichLeagueScreen, whichOne: whichOneScreen,
-      leagueReady: leagueReadyScreen, leagueAdded: leagueAddedScreen, removeLeague: removeLeagueScreen,
+    return { homeSection: homeSection, screens: { whichTeam: whichTeamScreen, teamLeague: teamLeagueScreen,
+      whichLeague: whichLeagueScreen, whichOne: whichOneScreen, teamChannels: teamChannelsScreen,
+      teamChannel: teamChannelScreen, teamRoles: teamRolesScreen, teamReady: teamReadyScreen, teamSet: teamSetScreen,
       newName: newNameScreen, newHow: newHowScreen, newNights: newNightsScreen, newTimes: newTimesScreen,
-      newSite: newSiteScreen, newReady: newReadyScreen };
+      newSite: newSiteScreen, newReady: newReadyScreen } };
   };
 })();

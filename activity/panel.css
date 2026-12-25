@@ -44,6 +44,9 @@ h1:focus { outline: none; }
 /* The arrow is drawn, not typed: a thin › went unseen on the blue button. */
 .arrow { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
 .arrow::before { content: ""; width: 9px; height: 9px; margin-left: -4px; border: solid currentColor; border-width: 3px 3px 0 0; border-radius: 1px; transform: rotate(45deg); }
+/* A choice that already has its answer, or still waits for one. */
+.choice .where, .pick { display: block; margin-top: 6px; }
+.pick { font-size: 14px; font-weight: 600; color: var(--accent); }
 .choice.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); margin-bottom: 8px; }
 .choice.main { padding: 16px 18px; }
 .choice.main strong { font-size: 19px; }
@@ -101,7 +104,7 @@ h1:focus { outline: none; }
 .sum { margin: 0 0 16px; background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius); }
 .sum > div { display: flex; gap: 12px; padding: 12px 16px; }
 .sum > div + div { border-top: 1px solid var(--line); }
-.sum dt { flex: none; width: 72px; color: var(--fg-dim); }
+.sum dt { flex: none; width: 100px; color: var(--fg-dim); }
 .sum dd { margin: 0; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .sum .where { font-size: inherit; }
 

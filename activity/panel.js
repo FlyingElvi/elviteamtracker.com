@@ -122,7 +122,7 @@
       more = more || {};
       return el('button.choice' + (more.look ? '.' + more.look : ''),
         { type: 'button', onclick: onclick, disabled: !!(more.disabled || busy) },
-        more.badge, el('span.choice-main', {}, el('strong', {}, title), text && el('small', {}, text)),
+        more.badge, el('span.choice-main', {}, el('strong', {}, title), text && el('small', {}, text), more.extra),
         more.tag ? el('span.tag', {}, more.tag) : el('span.arrow', { 'aria-hidden': 'true' }));
     }
 
@@ -209,12 +209,7 @@
               }) : button('Turn on', 'go', function () {
                 go({ name: 'challenges', channelId: null, filter: '' });
               }))))),
-        el('section', {}, el('h2', {}, 'Leagues'),
-          choice('Set up this server’s leagues', data.leagues.mine.length
-            ? data.leagues.mine.slice(0, 4).map(function (l) { return l.name; }).join(', ')
-              + (data.leagues.mine.length > 4 ? ' and ' + (data.leagues.mine.length - 4) + ' more' : '')
-            : 'Which leagues your teams play in.', function () { go({ name: 'leagues' }); }),
-          choice('Set up your league teams', 'Rosters, managers and schedules.', null, { disabled: true, tag: 'Soon' })));
+        leagueScreens.homeSection());
     }
 
     // ----------------------------------------------------- picking a channel
@@ -440,9 +435,11 @@
     var SCREENS = { home: homeScreen, which: whichScreen, kind: kindScreen, rivalOf: rivalOfScreen, place: placeScreen,
       ready: readyScreen, added: addedScreen, move: moveScreen, remove: removeScreen, fix: fixScreen,
       challenges: challengesScreen };
-    Object.assign(SCREENS, LeagueScreens({ el: el, initials: initials, choice: choice, button: button, screen: screen,
-      go: go, show: show, home: home, run: run, draw: draw,
-      data: function () { return data; }, busy: function () { return busy; } }));
+    var leagueScreens = LeagueScreens({ el: el, initials: initials, choice: choice, button: button, screen: screen,
+      go: go, back: back, show: show, home: home, run: run, draw: draw, channel: channel, channelPath: channelPath,
+      channelList: channelList, where: where,
+      data: function () { return data; }, busy: function () { return busy; } });
+    Object.assign(SCREENS, leagueScreens.screens);
 
     function draw(moved) {
       var state = top();

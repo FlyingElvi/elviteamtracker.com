@@ -76,7 +76,6 @@ h1:focus { outline: none; }
 .btn.stop:hover:not(:disabled) { border-color: var(--bad); }
 .btn.big { display: block; width: 100%; min-height: 50px; font-size: 16px; }
 .btn:disabled { opacity: .45; cursor: default; }
-.link { cursor: pointer; border: 0; background: none; color: var(--accent); font-weight: 600; padding: 4px 6px; }
 
 .in { width: 100%; min-height: 50px; padding: 10px 14px; background: var(--bg-sunk); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius); font-size: 17px; }
 .in + .channels { margin-top: 12px; }
@@ -94,6 +93,17 @@ h1:focus { outline: none; }
 .sum dt { flex: none; width: 72px; color: var(--fg-dim); }
 .sum dd { margin: 0; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .sum .where { font-size: inherit; }
+
+.radios { margin: 0 0 16px; padding: 0; border: 0; min-width: 0; }
+.radios legend { padding: 0; margin-bottom: 10px; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.radio { cursor: pointer; display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 11px 16px; background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius); }
+.radio + .radio { margin-top: 8px; }
+.radio:hover { border-color: var(--accent); }
+.radio:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.radio:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.radio input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); outline: none; }
+.radio strong { display: block; font-weight: 650; }
+.radio small { display: block; color: var(--fg-dim); font-size: 13.5px; }
 
 .done, .problem { padding: 11px 14px; border-radius: 10px; border: 1px solid var(--ok); background: var(--bg-elev); }
 .problem { border-color: var(--bad); }

@@ -9,9 +9,11 @@
   'use strict';
 
   var GAMES = { all: 'Every game', private: 'Private games only', league: 'League games only' };
+  var GAMES_TEXT = { all: 'League, private, pubs and club finals.', private: 'No pubs, no club finals.',
+    league: 'Only the games of its leagues.' };
   var GAMES_OF = { all: 'all', private_only: 'private', league_only: 'league' };
   var KINDS = [
-    { id: 'primary', title: 'Our team', text: 'One of this server’s own clubs. All its games get posted.' },
+    { id: 'primary', title: 'Our team', text: 'One of this server’s own clubs. Its games get posted.' },
     { id: 'affiliate', title: 'An affiliate', text: 'Another club some of our players also play for. Only the games they play in get posted.' },
     { id: 'scout', title: 'A rival', text: 'An opponent to keep an eye on. Its games against our other rivals get posted.' }
   ];
@@ -336,19 +338,20 @@
       var add = state.add;
       var c = channel(add.channelId);
       var kind = KINDS.filter(function (k) { return k.id === add.kind; })[0].title;
-      var games = Object.keys(GAMES);
       var rival = add.kind === 'scout' && teams().filter(function (t) { return t.clubId === add.scoutOf; })[0];
       return screen('All good?', null,
         el('dl.sum', {},
           el('div', {}, el('dt', {}, 'Club'), el('dd', {}, add.club.name)),
           el('div', {}, el('dt', {}, 'It is'), el('dd', {}, rival ? 'A rival of ' + rival.name : kind)),
           el('div', {}, el('dt', {}, 'Posts in'), el('dd', {}, where({ channelId: add.channelId, channel: c && c.name,
-            category: c && c.category, check: c ? c.check : { ok: false } }))),
-          el('div', {}, el('dt', {}, 'Games'), el('dd', {}, GAMES[add.games], ' ',
-            el('button.link', { type: 'button', disabled: busy, onclick: function () {
-              add.games = games[(games.indexOf(add.games) + 1) % games.length];
-              draw();
-            } }, 'Change')))),
+            category: c && c.category, check: c ? c.check : { ok: false } })))),
+        el('fieldset.radios', { disabled: busy }, el('legend', {}, 'Which games get posted?'),
+          Object.keys(GAMES).map(function (g) {
+            return el('label.radio', {},
+              el('input', { type: 'radio', name: 'games', value: g, checked: add.games === g,
+                onchange: function () { add.games = g; } }),
+              el('span', {}, el('strong', {}, GAMES[g]), el('small', {}, GAMES_TEXT[g])));
+          })),
         c && !c.check.ok && fix(c.check, '#' + c.name),
         button(busy ? 'Adding…' : 'Add ' + add.club.name, 'go.big', function () {
           run('add', { clubId: Number(add.club.clubId), channelId: add.channelId, kind: add.kind,

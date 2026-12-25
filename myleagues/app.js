@@ -509,33 +509,34 @@ function leaguesOf() {
   for (const x of IDX.seasons) if (!m.has(x.league)) m.set(x.league, x);
   return [...m.values()];
 }
-// The LG leagues (LG AHL, LG CHL, LG NHL...) share one pill with a sub-menu (elvis, Nov 21), but only when he
+// ITHL's sub-leagues (Dec 25: ITHL NA Sweat, ITHL NA Rammer) work the same way.
+// So do LMS NHL and LMS AHL. The LG leagues (LG AHL, LG CHL, LG NHL...) share one pill with a sub-menu (elvis, Nov 21), but only when he
 // plays in more than one of them: with a single LG league its own pill is enough.
-const isLg = (x) => /^LG\b/i.test(x.league);
+const famOf = (x) => x.group ?? /^(LG|LMS)\b/.exec(x.league)?.[1] ?? null;
 // the pill's short name (ITHL NA -> ITHL): five pills and their logos must fit one row of a phone
-const leagueLabel = (n) => String(n).replace(/ NA$/, '');
-let famOpen = false;
+const leagueLabel = (n) => String(n).replace(/ NA\b/, '');
+let famOpen = null;
 function pillGroups() {
-  const all = leaguesOf(), lg = all.filter(isLg);
-  if (lg.length < 2) return all.map((x) => ({ x }));
-  const out = []; let placed = false;
+  const all = leaguesOf(), out = [];
   for (const x of all) {
-    if (!isLg(x)) out.push({ x });
-    else if (!placed) { placed = true; out.push({ fam: 'LG', items: lg }); }
+    const f = famOf(x), items = f ? all.filter((y) => famOf(y) === f) : [];
+    if (items.length < 2) out.push({ x });
+    else if (items[0] === x) out.push({ fam: f, items });
   }
   return out;
 }
 const lgImg = (x) => (x.leagueLogo ? `<img class="lgl" src="${esc(x.leagueLogo)}" alt="">` : '');
 function renderPicker() {
   const sel = IDX.seasons.find((x) => x.seasonId === curSeason);
-  const pill = (x) => `<button class="chip${x.league === sel.league ? ' on' : ''}" data-sid="${x.seasonId}">${lgImg(x)}${esc(leagueLabel(x.league))}</button>`;
+  const pill = (x, sub) => `<button class="chip${x.league === sel.league ? ' on' : ''}" data-sid="${x.seasonId}">${lgImg(x)}${esc(sub && x.shortName ? x.shortName : leagueLabel(x.league))}</button>`;
   const groups = pillGroups();
-  const fam = groups.find((g) => g.fam);
-  const inFam = !!fam && fam.items.some((x) => x.league === sel.league);
+  // one sub-menu at a time: the family opened by hand, else the season's own
+  const inFam = (g) => g.items.some((x) => x.league === sel.league);
+  const fam = groups.find((g) => g.fam && g.fam === famOpen) ?? groups.find((g) => g.fam && inFam(g));
   $('chips').innerHTML = `<div class="pk">${groups.map((g) => (g.fam
-      ? `<button class="chip fam${inFam ? ' on' : ''}" data-fam="${g.fam}">${lgImg(g.items[0])}${g.fam} <span class="caret">&#9662;</span></button>`
-      : pill(g.x))).join('')}</div>`
-    + (fam && (famOpen || inFam) ? `<div class="pk sub">${fam.items.map(pill).join('')}</div>` : '')
+      ? `<button class="chip fam${inFam(g) ? ' on' : ''}" data-fam="${g.fam}">${lgImg(g.items[0])}${esc(leagueLabel(g.fam))} <span class="caret">&#9662;</span></button>`
+      : pill(g.x, false))).join('')}</div>`
+    + (fam ? `<div class="pk sub">${fam.items.map((x) => pill(x, true)).join('')}</div>` : '')
     + (sel.otherTeams.length ? `<div class="alt">Also played for ${sel.otherTeams.map((t) => esc(t.name)).join(', ')} this season &mdash; see My teams</div>` : '');
 }
 // the line under the pills shows only while they slide
@@ -548,7 +549,7 @@ document.addEventListener('scroll', (e) => {
 }, true);
 document.addEventListener('click', (e) => {
   const f = e.target.closest('.chip[data-fam]'); if (!f) return;
-  famOpen = !famOpen; renderPicker();
+  famOpen = famOpen === f.dataset.fam ? null : f.dataset.fam; renderPicker();
 });
 async function pick(sid, front, focusNight) {
   curSeason = sid;
@@ -568,7 +569,7 @@ document.addEventListener('click', (e) => {
   // the pill already on (or this season's own pill): back to the front page of the deck (elvis, Nov 21)
   if (b.classList.contains('on') || +b.dataset.sid === curSeason) { go(items.length ? 0 : 0); return; }
   const target = IDX.seasons.find((x) => x.seasonId === +b.dataset.sid);
-  if (target && !isLg(target)) famOpen = false;
+  if (target && famOf(target) !== famOpen) famOpen = null;
   pick(+b.dataset.sid, true);
 });
 // a notification's link: ?night=<id> opens the season of that night's league, on that night

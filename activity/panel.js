@@ -430,10 +430,26 @@
     function removeScreen(state) {
       var club = clubOf(state);
       if (!club) return gone();
-      return screen('Remove ' + club.name + '?', 'Its posts stop in this server. Its games and stats are kept, '
-        + 'and you can add it back any time.',
-        button(busy ? 'Removing…' : 'Remove ' + club.name, 'stop.big', function () {
-          run('remove', { clubId: club.clubId, platform: club.platform },
+      var team = club.kind === 'primary' && ((data.leagues || {}).teams || []).filter(function (t) {
+        return t.clubId === club.clubId && t.platform === club.platform;
+      })[0];
+      var going = team && team.leaving || {};
+      function some(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
+      // A team takes its league life along: say all of it before the button.
+      var lost = [
+        going.season && 'Its season here' + (going.weeks ? ': ' + some(going.weeks, 'week')
+          + ', with the answers and the lineups' : ''),
+        going.season && 'Its sign-ups and lineups still to come in Discord',
+        team && team.league && 'Its ' + team.league + ' setup, its managers and its management panel',
+        going.rivals && (going.rivals === 1 ? 'The rival' : 'The ' + going.rivals + ' rivals') + ' tracked for it'
+      ].filter(Boolean);
+      return screen(going.season ? 'Are you sure?' : 'Remove ' + club.name + '?',
+        (going.season ? club.name + ' is playing ' + going.season + '. ' : '') + 'Its posts stop in this server. '
+        + 'Its games and stats are kept, and you can add it back any time.',
+        lost.length > 0 && el('div.fix', {}, el('b', {}, 'This goes away too'),
+          el('ul', {}, lost.map(function (line) { return el('li', {}, line); }))),
+        button(busy ? 'Removing…' : going.season ? 'End the season and remove it' : 'Remove ' + club.name, 'stop.big', function () {
+          run('remove', { clubId: club.clubId, platform: club.platform, endSeason: !!going.season },
             function () { home(club.name + ' is removed.'); });
         }));
     }

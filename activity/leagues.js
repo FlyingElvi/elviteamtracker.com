@@ -132,9 +132,8 @@
       var s = state.s;
       return screen(s.team.name + ' plays in ' + s.league.name, 'What do you want to change?', el('div.list', {},
         choice('Its channels and managers', null, function () { kit.go({ name: 'teamChannels', s: s }); }),
-        choice('Its league', s.team.running
-          ? 'Its season is running. End it first, from its management panel in Discord.' : 'A team plays in one league at a time.',
-          function () { kit.go({ name: 'whichLeague', s: s }); }, { disabled: s.team.running })));
+        choice('Its league', s.team.running ? 'Its ' + s.team.running + ' season is on. Changing league ends it.'
+          : 'A team plays in one league at a time.', function () { kit.go({ name: 'whichLeague', s: s }); })));
     }
 
     // ----------------------------------------- 2 and 3. which league, which one
@@ -237,6 +236,7 @@
     function teamReadyScreen(state) {
       var s = state.s;
       var l = s.league;
+      var ends = !!s.team.running && s.team.running !== l.name;
       return screen('All good?', null,
         facts([['Club', s.team.name], ['League', l.name], ['Nights', nightsText(l)],
           ['Times', l.gameTimes && l.gameTimes + ' (' + zoneName(l.timezone || 'America/Toronto') + ')']]
@@ -244,10 +244,12 @@
           .concat([['Run by', s.roles.length ? s.roles.map(function (id) {
             return '@' + kit.data().roles.filter(function (r) { return r.id === id; })[0].name;
           }).join(', ') : 'The server’s managers']])),
-        button(kit.busy() ? 'Saving…' : 'Set it up', 'go.big', function () {
+        ends && el('p.fix', {}, 'This ends the ' + s.team.running + ' season: its weeks, answers and lineups go away. '
+          + 'The games and their stats stay.'),
+        button(kit.busy() ? 'Saving…' : ends ? 'End it and set up ' + l.name : 'Set it up', 'go.big', function () {
           kit.run('league-team', { clubId: s.team.clubId, platform: s.team.platform, leagueId: l.leagueId,
             availabilityChannelId: s.channels.availability, lineupChannelId: s.channels.lineups,
-            managementChannelId: s.channels.management, roleIds: s.roles }, function () {
+            managementChannelId: s.channels.management, roleIds: s.roles, endSeason: ends }, function () {
             kit.show([{ name: 'home' }, { name: 'teamSet', s: s }]);
           });
         }, !ready(s)));

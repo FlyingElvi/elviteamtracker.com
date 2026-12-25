@@ -122,7 +122,7 @@
       return el('button.choice' + (more.look ? '.' + more.look : ''),
         { type: 'button', onclick: onclick, disabled: !!(more.disabled || busy) },
         el('span.choice-main', {}, el('strong', {}, title), text && el('small', {}, text)),
-        more.tag ? el('span.tag', {}, more.tag) : el('span.arrow', { 'aria-hidden': 'true' }, '›'));
+        more.tag ? el('span.tag', {}, more.tag) : el('span.arrow', { 'aria-hidden': 'true' }));
     }
 
     function screen(title, text) {

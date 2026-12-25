@@ -41,9 +41,17 @@ h1:focus { outline: none; }
 .choice-main { min-width: 0; margin-right: auto; }
 .choice strong { display: block; font-weight: 650; overflow-wrap: anywhere; }
 .choice small { display: block; color: var(--fg-dim); font-size: 13.5px; }
-.choice .arrow { flex: none; font-size: 22px; line-height: 1; color: var(--fg-dim); }
+/* The arrow is drawn, not typed: a thin › went unseen on the blue button. */
+.arrow { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.arrow::before { content: ""; width: 9px; height: 9px; margin-left: -4px; border: solid currentColor; border-width: 3px 3px 0 0; border-radius: 1px; transform: rotate(45deg); }
 .choice.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); margin-bottom: 8px; }
-.choice.main :is(small, .arrow) { color: inherit; opacity: .8; }
+.choice.main { padding: 16px 18px; }
+.choice.main strong { font-size: 19px; }
+.choice.main small { color: inherit; opacity: .85; }
+.choice.main .arrow { width: 44px; height: 44px; background: var(--on-accent); color: var(--accent); transition: transform .15s; }
+.choice.main .arrow::before { width: 12px; height: 12px; margin-left: -5px; border-width: 4px 4px 0 0; }
+.choice.main:hover:not(:disabled) .arrow { transform: translateX(4px); }
+@media (prefers-reduced-motion: reduce) { .choice.main .arrow { transition: none; } }
 .choice.main:hover:not(:disabled) { filter: brightness(1.08); }
 .choice.blocked small { color: var(--bad); }
 .tag { flex: none; font-size: 12.5px; font-weight: 600; color: var(--fg-dim); }

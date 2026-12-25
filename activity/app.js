@@ -24,7 +24,7 @@
     box.append(h, p);
     if (retry) {
       var b = document.createElement('button');
-      b.className = 'sp-btn go';
+      b.className = 'btn go';
       b.textContent = 'Try again';
       b.onclick = start;
       box.append(b);

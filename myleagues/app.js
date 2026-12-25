@@ -510,9 +510,9 @@ function leaguesOf() {
   return [...m.values()];
 }
 // ITHL's sub-leagues (Dec 25: ITHL NA Sweat, ITHL NA Rammer) work the same way.
-// So do LMS NHL and LMS AHL. The LG leagues (LG AHL, LG CHL, LG NHL...) share one pill with a sub-menu (elvis, Nov 21), but only when he
+// So do LMS NHL and LMS AHL, EHL 3s and 6s, AGL and its CL, QL, FL. The LG leagues (LG AHL, LG CHL, LG NHL...) share one pill with a sub-menu (elvis, Nov 21), but only when he
 // plays in more than one of them: with a single LG league its own pill is enough.
-const famOf = (x) => x.group ?? /^(LG|LMS)\b/.exec(x.league)?.[1] ?? null;
+const famOf = (x) => x.group ?? /^(LG|LMS|EHL|AGL)\b/.exec(x.league)?.[1] ?? null;
 // the pill's short name (ITHL NA -> ITHL): five pills and their logos must fit one row of a phone
 const leagueLabel = (n) => String(n).replace(/ NA\b/, '');
 let famOpen = null;

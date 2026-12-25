@@ -75,10 +75,11 @@
       return screen('Which league?', null,
         el('div.list', {}, groups().map(function (g) {
           var one = g.items.length === 1;
-          var all = g.items.every(isMine);
+          // A league with several always opens: the answer is on the next screen.
+          var here = one && isMine(g.items[0]);
           return choice(g.name, one ? nightsText(g.items[0]) : g.items.map(function (l) { return l.shortName; }).join(', '),
             function () { kit.go(one ? { name: 'leagueReady', league: g.items[0] } : { name: 'whichOne', group: g.name }); },
-            { badge: logo(g.items[0], g.name), disabled: all, tag: all ? 'Already here' : null });
+            { badge: logo(g.items[0], g.name), disabled: here, tag: here ? 'Already here' : null });
         })),
         choice('My league isn’t here', 'Create it, it takes a minute.', function () {
           kit.go({ name: 'newName', add: { name: '', mode: null, nights: [], times: [''], zone: 'America/Toronto', site: '' } });

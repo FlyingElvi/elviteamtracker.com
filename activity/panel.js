@@ -167,7 +167,7 @@
         el('div.club-acts', {},
           blocked && club.channelId != null
             && button('Fix', 'go', function () { go({ name: 'fix', club: target }); }),
-          button('Move', '', function () { go({ name: 'move', club: target, channelId: null, filter: '' }); }),
+          button('Change channel', '', function () { go({ name: 'move', club: target, channelId: null, filter: '' }); }),
           button('Remove', 'stop', function () { go({ name: 'remove', club: target }); })));
     }
 
@@ -203,7 +203,7 @@
               on ? where(ch, true) : el('span.where.off', {}, 'Off')),
             el('div.club-acts', {},
               on && !ch.check.ok && button('Fix', 'go', function () { go({ name: 'fix', challenges: true }); }),
-              on && button('Move', '', function () { go({ name: 'challenges', channelId: null, filter: '' }); }),
+              on && button('Change channel', '', function () { go({ name: 'challenges', channelId: null, filter: '' }); }),
               on ? button(busy ? 'Saving…' : 'Turn off', 'stop', function () {
                 run('challenges', { channelId: null }, function () { home('Challenge posts are off.'); });
               }) : button('Turn on', 'go', function () {
@@ -383,8 +383,8 @@
           }));
       }
       var to = channelPath(state.channelId);
-      return screen('Move ' + club.name + '?', 'Its next games get posted in ' + to + '.',
-        button(busy ? 'Moving…' : 'Move its posts', 'go.big', function () {
+      return screen('Change ' + club.name + '’s channel?', 'Its next games get posted in ' + to + '. What is already posted stays where it is.',
+        button(busy ? 'Changing…' : 'Change the channel', 'go.big', function () {
           run('move', { clubId: club.clubId, platform: club.platform, channelId: state.channelId },
             function () { home(club.name + ' now posts in ' + to + '.'); });
         }));

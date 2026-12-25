@@ -61,6 +61,8 @@ h1:focus { outline: none; }
 .club { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
 .club + .club { border-top: 1px solid var(--line); }
 .badge { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--accent-soft); color: var(--accent); }
+.badge.logo { background: none; }
+.badge img { width: 100%; height: 100%; object-fit: contain; }
 .club-main { min-width: 0; margin-right: auto; }
 .club-main > * { display: block; overflow-wrap: anywhere; }
 .club-main strong { font-weight: 650; }
@@ -113,6 +115,13 @@ h1:focus { outline: none; }
 .radio input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); outline: none; }
 .radio strong { display: block; font-weight: 650; }
 .radio small { display: block; color: var(--fg-dim); font-size: 13.5px; }
+
+.choice.other { border-style: dashed; }
+.times { display: grid; gap: 8px; justify-items: start; }
+.time { display: flex; align-items: center; gap: 8px; }
+.time .in { width: 170px; }
+.field { display: grid; gap: 6px; font-weight: 600; }
+.sp > .field { margin-block: 20px; }
 
 .done, .problem { padding: 11px 14px; border-radius: 10px; border: 1px solid var(--ok); background: var(--bg-elev); }
 .problem { border-color: var(--bad); }

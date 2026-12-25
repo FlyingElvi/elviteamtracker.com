@@ -78,6 +78,7 @@
 
     function go(screen) { stack.push(screen); problem = note = null; draw(true); }
     function back() { stack.pop(); problem = note = null; draw(true); }
+    function show(screens) { stack = screens; problem = note = null; draw(true); }
     function home(text) { stack = [{ name: 'home' }]; problem = null; note = text || null; draw(true); }
 
     // Sends, then hands over to `then`; a failure stays on the screen, with
@@ -121,7 +122,7 @@
       more = more || {};
       return el('button.choice' + (more.look ? '.' + more.look : ''),
         { type: 'button', onclick: onclick, disabled: !!(more.disabled || busy) },
-        el('span.choice-main', {}, el('strong', {}, title), text && el('small', {}, text)),
+        more.badge, el('span.choice-main', {}, el('strong', {}, title), text && el('small', {}, text)),
         more.tag ? el('span.tag', {}, more.tag) : el('span.arrow', { 'aria-hidden': 'true' }));
     }
 
@@ -209,7 +210,10 @@
                 go({ name: 'challenges', channelId: null, filter: '' });
               }))))),
         el('section', {}, el('h2', {}, 'Leagues'),
-          choice('Set up this server’s leagues', 'Which leagues your teams play in.', null, { disabled: true, tag: 'Soon' }),
+          choice('Set up this server’s leagues', data.leagues.mine.length
+            ? data.leagues.mine.slice(0, 4).map(function (l) { return l.name; }).join(', ')
+              + (data.leagues.mine.length > 4 ? ' and ' + (data.leagues.mine.length - 4) + ' more' : '')
+            : 'Which leagues your teams play in.', function () { go({ name: 'leagues' }); }),
           choice('Set up your league teams', 'Rosters, managers and schedules.', null, { disabled: true, tag: 'Soon' })));
     }
 
@@ -436,6 +440,9 @@
     var SCREENS = { home: homeScreen, which: whichScreen, kind: kindScreen, rivalOf: rivalOfScreen, place: placeScreen,
       ready: readyScreen, added: addedScreen, move: moveScreen, remove: removeScreen, fix: fixScreen,
       challenges: challengesScreen };
+    Object.assign(SCREENS, LeagueScreens({ el: el, initials: initials, choice: choice, button: button, screen: screen,
+      go: go, show: show, home: home, run: run, draw: draw,
+      data: function () { return data; }, busy: function () { return busy; } }));
 
     function draw(moved) {
       var state = top();
@@ -445,7 +452,7 @@
         results(state);
         document.getElementById('name').focus();
       } else if (moved) {
-        root.querySelector('h1').focus({ preventScroll: true });
+        (root.querySelector('[data-focus]') || root.querySelector('h1')).focus({ preventScroll: true });
       }
       document.scrollingElement.scrollTop = moved ? 0 : scroll;
     }

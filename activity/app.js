@@ -1,11 +1,15 @@
 // The Activity hello-world (Dec 24 2026): proves the pipe, nothing else.
-// Page -> Discord's proxy -> our site (these files) and our API (/api).
+// Page -> Discord's proxy -> our site (these files), our API (/api) and the
+// identity server (/id). The page never says who it is: Discord gives it a
+// one-time code, our server checks that code and answers.
 // The Discord kit (discord-sdk.js) is @discord/embedded-app-sdk 2.5.0
 // bundled into one file: Discord blocks outside CDNs inside an Activity.
 (function () {
   'use strict';
 
-  var CLIENT_ID = '1586023303641038900';
+  // Inside Discord the host is <application id>.discordsays.com, so the same
+  // page serves the dev bot and the real one.
+  var CLIENT_ID = (/^(\d+)\.discordsays\.com$/.exec(location.hostname) || [])[1];
 
   function set(id, state, text) {
     var li = document.getElementById(id);
@@ -38,7 +42,31 @@
     set('s-sdk', 'bad', 'Not inside Discord. Open this from the Launch command of the bot.');
     set('s-where', 'wait', 'skipped');
     set('s-api', 'wait', 'skipped');
+    set('s-me', 'wait', 'skipped');
+    set('s-mgr', 'wait', 'skipped');
     return;
+  }
+
+  // JSON in, JSON out; an error answer becomes a readable Error.
+  function call(path, options) {
+    return timeout(fetch(path, options), 15000, path).then(function (res) {
+      return res.json().then(function (body) {
+        if (!res.ok) throw new Error(path + ' -> ' + res.status + ' ' + (body.error || ''));
+        return body;
+      }, function () { throw new Error(path + ' -> ' + res.status + ', not JSON'); });
+    });
+  }
+
+  // Discord asks the person once; our server turns the code into a session.
+  function signIn() {
+    return sdk.commands.authorize({
+      client_id: CLIENT_ID, response_type: 'code', state: '', prompt: 'none', scope: ['identify']
+    }).then(function (answer) {
+      return call('/id/session', { method: 'POST', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: answer.code }) });
+    }).then(function (opened) {
+      return call('/id/me', { cache: 'no-store', headers: { Authorization: 'Bearer ' + opened.session } });
+    });
   }
 
   var sdk;
@@ -66,7 +94,14 @@
       return r.path + ' -> ' + (r.status || 'no answer') + ' ' + r.body;
     }).join('  |  ');
     set('s-api', good.length ? 'ok' : 'bad', text);
-    document.getElementById('foot').textContent =
-        'Next: who am I (the sign-in through Discord). Not wired yet.';
+    return signIn();
+  }).then(function (me) {
+    set('s-me', 'ok', 'Hello ' + me.name);
+    var here = me.servers.filter(function (g) { return g.id === sdk.guildId; })[0];
+    set('s-mgr', here ? 'ok' : 'bad', !here ? 'The bot does not see you in this server.'
+        : (here.manager ? 'Yes, you manage ' : 'No, you are a member of ') + here.name);
+  }).catch(function (err) {
+    set('s-me', 'bad', String(err && err.message || err));
+    set('s-mgr', 'wait', 'skipped');
   });
 })();

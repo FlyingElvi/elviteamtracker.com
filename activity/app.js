@@ -176,6 +176,13 @@
     var css = document.createElement('link');
     css.rel = 'stylesheet';
     css.href = files + '/manage/app.css';
+    // Dark like the rest of the Activity (base.css), whatever the phone is set to.
+    css.onload = function () {
+      for (var i = css.sheet.cssRules.length - 1; i >= 0; i--) {
+        var rule = css.sheet.cssRules[i];
+        if (rule.media && /prefers-color-scheme: *light/.test(rule.media.mediaText)) css.sheet.deleteRule(i);
+      }
+    };
     document.getElementById('panel-css').replaceWith(css);
     return new Promise(function (done, failed) {
       var app = document.createElement('script');

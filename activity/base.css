@@ -1,4 +1,5 @@
-/* The site's tokens (assets/site.css), light and dark: an Activity cannot
+/* The site's tokens (assets/site.css), dark only: Discord is dark, and does not
+   tell the page its theme, only the phone's own (elvis, Dec 25). An Activity cannot
    load a stylesheet from outside its own folder, so they are repeated here, with what
    both the setup (panel.css) and the Manage page (its own app.css) stand on. */
 :root {
@@ -6,14 +7,6 @@
   --fg: #e6edf3; --fg-dim: #8b98a5; --accent: #4cc2ff; --accent-soft: rgba(76, 194, 255, .12);
   --on-accent: #04121c; --ok: #2fd88a; --bad: #ef5350; --warn: #f0b849; --radius: 12px;
   color-scheme: dark;
-}
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f7f8fa; --bg-elev: #ffffff; --bg-sunk: #eef1f5; --line: #dde3ea;
-    --fg: #16202b; --fg-dim: #5d6b7a; --accent: #0a6ebd; --accent-soft: rgba(10, 110, 189, .09);
-    --on-accent: #ffffff; --ok: #12825a; --bad: #c62828; --warn: #9a6a04;
-    color-scheme: light;
-  }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }

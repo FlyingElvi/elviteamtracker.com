@@ -134,13 +134,14 @@
     }
 
     // Where something posts, its light right beside it.
-    function where(post) {
+    function where(post, label) {
       var text = post.channelId == null ? 'No channel, nothing gets posted'
         : post.unseen ? 'A private channel the bot can’t see'
         : post.hidden ? 'A channel you can’t see'
         : post.channel ? path(post.category, post.channel) : 'Its channel was deleted';
       var ok = post.channelId != null && post.check.ok;
-      return el('span.where.' + (ok ? 'ok' : 'no'), {}, text,
+      return el('span.where.' + (ok ? 'ok' : 'no'), {},
+        label && post.channel && el('span.label', {}, 'Channel: '), el('span.path', {}, text),
         el('span.sr', {}, ok ? ', the bot can post there' : ', the bot can’t post there'));
     }
 
@@ -159,7 +160,7 @@
       var blocked = club.channelId == null || !club.check.ok;
       return el('li.club', {},
         el('span.badge', { 'aria-hidden': 'true' }, initials(club.name)),
-        el('div.club-main', {}, el('strong', {}, club.name), where(club),
+        el('div.club-main', {}, el('strong', {}, club.name), where(club, true),
           el('small', {}, ago(club.lastPostedAt) + (club.games === 'all' ? ''
             : ' · ' + GAMES[GAMES_OF[club.games]].toLowerCase()))),
         el('div.club-acts', {},
@@ -198,7 +199,7 @@
           el('ul.clubs', {}, el('li.club', {},
             el('div.club-main', {}, el('strong', {}, 'Challenges'),
               el('small', {}, 'When a member completes a challenge, the bot posts it for everyone to see.'),
-              on ? where(ch) : el('span.where.off', {}, 'Off')),
+              on ? where(ch, true) : el('span.where.off', {}, 'Off')),
             el('div.club-acts', {},
               on && !ch.check.ok && button('Fix', 'go', function () { go({ name: 'fix', challenges: true }); }),
               on && button('Move', '', function () { go({ name: 'challenges', channelId: null, filter: '' }); }),

@@ -137,7 +137,7 @@
             { badge: logo({ icon: g.items[0].groupIcon }, g.name) });
         })),
         choice('My league isn’t here', 'Create it, it takes a minute.', function () {
-          kit.go({ name: 'newName', add: { s: s, name: '', mode: null, nights: [], times: [''], zone: 'America/Toronto',
+          kit.go({ name: 'newName', add: { s: s, name: '', mode: null, nights: [], times: ['21:00'], zone: 'America/Toronto',
             site: '' } });
         }, { look: 'other' }));
     }
@@ -312,22 +312,36 @@
     function nextTime(times) {
       function min(t) { return Number(t.slice(0, 2)) * 60 + Number(t.slice(3)); }
       var last = times[times.length - 1];
-      if (!last) return '';
       var before = times[times.length - 2];
       var at = (min(last) + (before && min(last) > min(before) ? min(last) - min(before) : 35)) % 1440;
       return String(Math.floor(at / 60)).padStart(2, '0') + ':' + String(at % 60).padStart(2, '0');
     }
 
+    // Two short lists, "9 PM" then ":35": the hours from noon on, the way an
+    // evening reads, and the minutes by five.
+    function timePicker(value, label, onpick) {
+      var hour = value.slice(0, 2);
+      var minute = value.slice(3);
+      function two(n) { return String(n).padStart(2, '0'); }
+      function list(what, values, picked, text, set) {
+        return el('select.in', { 'aria-label': label + ', ' + what,
+          onchange: function (e) { set(e.target.value); onpick(hour + ':' + minute); } },
+          values.map(function (v) { return el('option', { value: v, selected: v === picked }, text(v)); }));
+      }
+      return [list('hour', Array.from({ length: 24 }, function (_, i) { return two((i + 12) % 24); }), hour,
+          function (h) { return (h % 12 || 12) + (h < 12 ? ' AM' : ' PM'); }, function (v) { hour = v; }),
+        list('minutes', Array.from({ length: 12 }, function (_, i) { return two(i * 5); }), minute,
+          function (m) { return ':' + m; }, function (v) { minute = v; })];
+    }
+
     function newTimesScreen(state) {
       var add = state.add;
       function next(times) { add.times = times; kit.go({ name: 'newSite', add: add }); }
-      function some() { return add.times.filter(Boolean); }
-      var on = button('Continue', 'go.big', function () { next(some()); }, !some().length);
+      if (!add.times.length) add.times = ['21:00'];
       return screen('What time are the games?', add.mode === 'fixed' ? 'Every start time of a night, one by one.'
         : 'The start times a team can pick from.',
         el('div.times', {}, add.times.map(function (t, i) {
-          return el('div.time', {}, el('input.in', { type: 'time', value: t, 'aria-label': 'Start time ' + (i + 1),
-            oninput: function (e) { add.times[i] = e.target.value; on.disabled = !some().length; } }),
+          return el('div.time', {}, timePicker(t, 'Start time ' + (i + 1), function (v) { add.times[i] = v; }),
             add.times.length > 1 && button('Remove', 'stop', function () { add.times.splice(i, 1); kit.draw(); }));
         }), add.times.length < 12 && button('Add another time', '', function () {
           add.times.push(nextTime(add.times));
@@ -335,7 +349,7 @@
         })),
         el('label.field', {}, 'Time zone', el('select.in', { onchange: function (e) { add.zone = e.target.value; } },
           ZONES.map(function (z) { return el('option', { value: z[0], selected: z[0] === add.zone }, z[1]); }))),
-        on, button('I don’t know yet', 'big', function () { next([]); }));
+        button('Continue', 'go.big', function () { next(add.times); }), button('I don’t know yet', 'big', function () { next([]); }));
     }
 
     function newSiteScreen(state) {

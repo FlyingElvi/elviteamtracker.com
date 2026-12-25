@@ -122,7 +122,7 @@ h1:focus { outline: none; }
 .choice.other { border-style: dashed; }
 .times { display: grid; gap: 8px; justify-items: start; }
 .time { display: flex; align-items: center; gap: 8px; }
-.time .in { width: 170px; }
+.time .in { width: auto; min-width: 100px; }
 .field { display: grid; gap: 6px; font-weight: 600; }
 .sp > .field { margin-block: 20px; }
 

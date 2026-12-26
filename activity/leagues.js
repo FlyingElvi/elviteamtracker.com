@@ -45,14 +45,7 @@
     }
 
     // Its logo; its initials when it has none, or when the image won't load.
-    function logo(league, name) {
-      var box = el('span.badge', { 'aria-hidden': 'true' }, kit.initials(name));
-      if (league.icon) {
-        var img = el('img', { src: league.icon, alt: '' });
-        img.onload = function () { box.className = 'badge logo'; box.replaceChildren(img); };
-      }
-      return box;
-    }
+    function logo(league, name) { return kit.badge(name, league.icon); }
 
     // The leagues as people name them: the sub-leagues of one are one answer.
     function groups() {
@@ -124,7 +117,7 @@
 
     function whichTeamScreen() {
       return screen('Which club?', null, el('div.list', {}, waiting().map(function (t) {
-        return choice(t.name, null, function () { start(t); });
+        return choice(t.name, null, function () { start(t); }, { badge: kit.crest(t) });
       })));
     }
 
@@ -218,7 +211,7 @@
       var l = s.league;
       var ends = !!s.team.running && s.team.running !== l.name;
       return screen('All good?', null,
-        facts([['Club', s.team.name], ['League', l.name], ['Nights', nightsText(l)],
+        facts([['Club', kit.crested(s.team)], ['League', l.name], ['Nights', nightsText(l)],
           ['Times', l.gameTimes && l.gameTimes + ' (' + zoneName(l.timezone || 'America/Toronto') + ')']]
           .concat(PLACES.map(function (p) { return [p.title, where(s.channels[p.id])]; }))
           .concat([['Run by', s.roles.length ? s.roles.map(function (id) {

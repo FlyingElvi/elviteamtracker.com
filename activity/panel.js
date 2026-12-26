@@ -118,6 +118,21 @@
         { type: 'button', onclick: onclick, disabled: !!(disabled || busy) }, text);
     }
 
+    // Its image; its initials until it loads, or when it has none. One already
+    // seen shows at once: a screen is drawn again at every step.
+    var seen = {};
+    function badge(name, src) {
+      var box = el('span.badge', { 'aria-hidden': 'true' }, initials(name));
+      if (!src) return box;
+      var img = el('img', { src: src, alt: '' });
+      function show() { box.className = 'badge logo'; box.replaceChildren(img); }
+      if (seen[src]) show();
+      else img.onload = function () { seen[src] = true; show(); };
+      return box;
+    }
+    function crest(club) { return badge(club.name, api.crest && api.crest(club.clubId)); }
+    function crested(club) { return el('span.crested', {}, crest(club), club.name); }
+
     function choice(title, text, onclick, more) {
       more = more || {};
       return el('button.choice' + (more.look ? '.' + more.look : ''),
@@ -160,7 +175,7 @@
       var target = { clubId: club.clubId, platform: club.platform };
       var blocked = club.channelId == null || !club.check.ok;
       return el('li.club', {},
-        el('span.badge', { 'aria-hidden': 'true' }, initials(club.name)),
+        crest(club),
         el('div.club-main', {}, el('strong', {}, club.name), where(club, true),
           el('small', {}, ago(club.lastPostedAt) + (club.games === 'all' ? ''
             : ' · ' + GAMES[GAMES_OF[club.games]].toLowerCase()))),
@@ -304,7 +319,7 @@
         var here = data.clubs.some(function (c) { return String(c.clubId) === String(club.clubId); });
         return choice(club.name, 'Club ID ' + club.clubId, function () {
           go({ name: 'kind', add: { club: club, games: 'all' } });
-        }, here ? { disabled: true, tag: 'Already here' } : null);
+        }, { badge: crest(club), disabled: here, tag: here ? 'Already here' : null });
       }));
       document.getElementById('found-note').textContent = state.note;
     }
@@ -378,7 +393,7 @@
       var rival = add.kind === 'scout' && teams().filter(function (t) { return t.clubId === add.scoutOf; })[0];
       return screen('All good?', null,
         el('dl.sum', {},
-          el('div', {}, el('dt', {}, 'Club'), el('dd', {}, add.club.name)),
+          el('div', {}, el('dt', {}, 'Club'), el('dd', {}, crested(add.club))),
           el('div', {}, el('dt', {}, 'It is'), el('dd', {}, rival ? 'A rival of ' + rival.name : kind)),
           el('div', {}, el('dt', {}, 'Posts in'), el('dd', {}, where({ channelId: add.channelId, channel: c && c.name,
             category: c && c.category, check: c ? c.check : { ok: false } })))),
@@ -498,7 +513,7 @@
     var SCREENS = { home: homeScreen, which: whichScreen, kind: kindScreen, rivalOf: rivalOfScreen, place: placeScreen,
       ready: readyScreen, added: addedScreen, move: moveScreen, remove: removeScreen, fix: fixScreen,
       post: postScreen };
-    var kit = { el: el, initials: initials, choice: choice, button: button, screen: screen,
+    var kit = { el: el, badge: badge, crest: crest, crested: crested, choice: choice, button: button, screen: screen,
       go: go, back: back, show: show, home: home, run: run, draw: draw, channel: channel, channelPath: channelPath,
       channelList: channelList, roleList: roleList, where: where, recheck: recheck,
       data: function () { return data; }, busy: function () { return busy; } };

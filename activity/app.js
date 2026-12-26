@@ -103,6 +103,7 @@
         if (location.hash) clean();
         if (!who.manager && who.teams.length) return pickTeam(base, who.teams);
         return ServerPanel.mount(root, {
+          crest: function (clubId) { return files + '/crest/' + clubId; },
           setup: function () { return signedIn('GET', base + 'setup'); },
           search: function (name) { return signedIn('GET', base + 'search?name=' + encodeURIComponent(name)); },
           send: function (action, body) { return signedIn('POST', base + action, body); }

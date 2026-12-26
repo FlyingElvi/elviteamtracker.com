@@ -104,3 +104,8 @@ html.app .mlg .top{padding-top:10px}
 .mlg .mlnav button{display:flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 12px;white-space:nowrap}
 .mlg .mlnav svg{flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 @media (max-width:360px){.mlg .mlnav{gap:5px;padding-left:8px;padding-right:8px}.mlg .mlnav button{padding:0 8px;gap:5px}}
+/* the Discord Activity (Dec 26): its My seasons tab already says where you are */
+.mlg.host .top h1{display:none}
+.mlg.host .top{padding-top:4px}
+/* on a phone the season's card already gives this line (it stays for a message), and the five buttons fit */
+@media (max-width:640px){.mlg.host .rec:has(b){display:none}.mlg.host .mlnav{gap:5px;padding-left:8px;padding-right:8px}.mlg.host .mlnav button{padding:0 9px}}

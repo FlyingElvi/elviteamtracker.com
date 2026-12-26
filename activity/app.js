@@ -173,7 +173,8 @@
       files: files,
       call: function (method, path, body) {
         return signedIn(method, base + 'manage/' + team.team + '/' + path.replace(/^\/(manage\/)?/, ''), body);
-      }
+      },
+      seasons: seasons
     };
     // Its look takes the setup's place: both name things .btn and .in.
     var css = document.createElement('link');
@@ -197,9 +198,33 @@
     });
   }
 
+  // The Manage page's My seasons tab: the site's My leagues deck (seasons.js), in a
+  // tree of its own, so neither page's look or clicks reach the other.
+  function seasons(box) {
+    var tree = box.attachShadow({ mode: 'open' });
+    var css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'seasons.css?v=36';
+    var deck = document.createElement('div');
+    var host = window.SeasonsHost = { root: deck, call: window.ManageHost.call };
+    return new Promise(function (done, failed) {
+      css.onerror = failed;
+      css.onload = function () {
+        var app = document.createElement('script');
+        app.type = 'module';
+        app.src = 'seasons.js?v=36';
+        app.onload = function () { done(host); };
+        app.onerror = failed;
+        document.body.append(app);
+      };
+      tree.append(css, deck);
+    });
+  }
+
   // Discord keeps an Activity on its own page: a link goes to the person's browser.
   document.addEventListener('click', function (e) {
-    var a = e.target.closest && e.target.closest('a[target=_blank]');
+    var on = e.composedPath()[0];     // the link itself, inside the deck's own tree too
+    var a = on.closest && on.closest('a[target=_blank]');
     if (!a || !sdk) return;
     e.preventDefault();
     sdk.commands.openExternalLink({ url: new URL(a.getAttribute('href'), 'https://elviteamtracker.com').href })

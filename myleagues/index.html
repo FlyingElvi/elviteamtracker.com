@@ -69,15 +69,16 @@ if (!me.available) {
     '<div class="members-none"><h1>Page not found</h1><p><a href="/">Back to the home page</a></p></div>';
 } else {
   // The page's own code and look: static files of the site, like the cards (the API sends JSON only).
+  // They live in /activity/: the Discord Activity shows the same deck and loads nothing outside its folder.
   // v = bump it when app.js / app.css change (the phones keep files).
-  const V = 34;
+  const V = 36;
   const css = document.createElement('link');
   css.rel = 'stylesheet';
-  css.href = `/myleagues/app.css?v=${V}`;
+  css.href = `/activity/seasons.css?v=${V}`;
   document.head.append(css);
   const app = document.createElement('script');
   app.type = 'module';
-  app.src = `/myleagues/app.js?v=${V}`;
+  app.src = `/activity/seasons.js?v=${V}`;
   document.body.append(app);
 }
 </script>

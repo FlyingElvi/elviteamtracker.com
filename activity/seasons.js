@@ -1,29 +1,39 @@
 // My leagues (Nov 21, elvis). See MyLeaguesRepository; the lab it came from is design/rolodex.html.
 // My leagues (Nov 21). Static files of the site (GitHub Pages); the API only sends JSON (and takes his answers).
+// One file, two places (Dec 26): /myleagues/ on the site, and the My seasons tab of the Discord Activity, which
+// can only load what is in its own folder. There the page around it (activity/app.js) signs the calls and leaves
+// window.SeasonsHost = {root, call(method, path, body)}; root is in a shadow tree, away from the Manage page's
+// look and clicks, so everything here looks for its elements and listens in R, never in document.
+const HOST = window.SeasonsHost ?? null;
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const API = (LOCAL && new URLSearchParams(location.search).get('api')) || 'https://api.elviteamtracker.com';
-const root = document.querySelector('#members .wrap');
+const root = HOST ? HOST.root : document.querySelector('#members .wrap');
+const R = root.getRootNode();
 const STEP = () => 150;
 async function get(aPath) {
+  if (HOST) return HOST.call('GET', aPath.replace('?season=', '/'));
   const r = await fetch(`${API}${aPath}`, { credentials: 'include', cache: 'no-store' });
   if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
   return r.json();
 }
 // one triangle is a step, two are a week: the same drawing
 const ico = (w, d) => `<svg viewBox="0 0 ${w} 16" width="${w}" height="16" aria-hidden="true"><path d="${d}"/></svg>`;
-root.innerHTML = `<div class="mlg"><div class="top"><h1>My leagues</h1><div class="chips" id="chips"></div><div class="rec" id="rec"></div></div>
+root.innerHTML = `<div class="mlg${HOST ? ' host' : ''}"><div class="top"><h1>My leagues</h1><div class="chips" id="chips"></div><div class="rec" id="rec"></div></div>
   <div class="scroller" id="sc"><div id="track"><div class="stage"><div class="deck" id="deck"></div></div></div></div>
   <div class="mlnav"><button id="prevw" class="wk" title="Previous week" aria-label="Previous week">${ico(22, 'M11 2v12L2 8zM20 2v12l-9-6z')}</button><button id="prev">${ico(13, 'M11 2v12L2 8z')}Earlier</button><button id="today">Today</button><button id="next">Later${ico(13, 'M2 2v12l9-6z')}</button><button id="nextw" class="wk" title="Next week" aria-label="Next week">${ico(22, 'M2 2v12l9-6zM11 2v12l9-6z')}</button></div>
   <div class="posl" id="pos"></div><div class="toast" id="mltoast"></div></div>`;
 async function post(aPath, aBody) {
+  if (HOST) return HOST.call('POST', aPath, aBody);
   const r = await fetch(`${API}${aPath}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-ETT': '1' }, body: JSON.stringify(aBody) });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(body.error || `HTTP ${r.status}`), { status: r.status });
   return body;
 }
+// a link to the site: from the Activity it opens in his browser
+const OUT = HOST ? ' target="_blank" rel="noopener"' : '';
 let toastT;
-function toast(aMsg) { const t = document.getElementById('mltoast'); t.textContent = aMsg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); }
-const $ = (i) => document.getElementById(i);
+function toast(aMsg) { const t = $('mltoast'); t.textContent = aMsg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); }
+const $ = (i) => R.getElementById(i);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const POS = { center: 'C', leftWing: 'LW', rightWing: 'RW', defenseMen: 'D', goalie: 'G' };
 const init = (s) => String(s || '?').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
@@ -201,7 +211,7 @@ function seasonCard() {
     }
     // the notifications are what tells him about a lineup or an availability to give (elvis, Nov 21)
     if (D.managed !== false && D.notify && !D.notify.on) {
-      al += `<div class="al todo"><div><b>Notifications are off</b><span>${D.notify.subscribed ? 'Availability and lineup are switched off.' : "You won't be told when you are in a lineup or when to answer."}</span></div><a class="alb" href="/?notify=1">Turn on</a></div>`;
+      al += `<div class="al todo"><div><b>Notifications are off</b><span>${D.notify.subscribed ? 'Availability and lineup are switched off.' : "You won't be told when you are in a lineup or when to answer."}</span></div><a class="alb" href="/?notify=1"${OUT}>Turn on</a></div>`;
     }
     if (D.managed === false) al += `<div class="al nm2"><div class="nm">${NOT_MANAGED}</div></div>`;
     const un = ups.filter((x) => x.answer == null);
@@ -209,8 +219,8 @@ function seasonCard() {
     else if (ups.length) al += `<div class="al ok"><div><b>Availability set</b><span>${ups.length} night${ups.length > 1 ? 's' : ''} answered</span></div><button data-go="${ups[0].nightId}">Review</button></div>`;
   }
   // Playbook (Beta, Dec 24): the team's plays, drawn and animated on /playbook/ -- one playbook per club
-  const pb = D.club ? `<a class="mg" href="/playbook/?club=${encodeURIComponent(D.club)}&amp;team=${encodeURIComponent(D.clubName || '')}">Playbook (Beta)</a>` : '';
-  return `<span class="tab">SEASON</span><div class="in sn"><div class="sschips">${chips}${pb}${D.manage ? `<a class="mg" href="${esc(D.manage)}" target="_blank" rel="noopener">Manage &#8599;</a>` : ''}</div>
+  const pb = D.club ? `<a class="mg" href="/playbook/?club=${encodeURIComponent(D.club)}&amp;team=${encodeURIComponent(D.clubName || '')}"${OUT}>Playbook (Beta)</a>` : '';
+  return `<span class="tab">SEASON</span><div class="in sn"><div class="sschips">${chips}${pb}${D.manage && !HOST ? `<a class="mg" href="${esc(D.manage)}" target="_blank" rel="noopener">Manage &#8599;</a>` : ''}</div>
     <div class="sx"><div class="d2">${esc(D.league).toUpperCase()} &middot; ${esc(D.seasonLabel).toUpperCase()}</div><div class="tn">${esc(D.clubName)}</div>
       <div class="rc">${t.w}-${t.l}-${t.otl}</div><div class="d2">${D.games.length} GP &middot; GF ${t.gf} &middot; GA ${t.ga}</div></div>
     <div class="mine"><div class="mh">YOUR SEASON</div>${myLines()}</div>
@@ -220,7 +230,7 @@ function seasonCard() {
 function refreshSeason() { if (els[0]) els[0].innerHTML = seasonCard() + backCard(items[0]); }
 // a team our bot does not manage: the imported calendar only, nothing to answer
 // (elvis, Nov 21) the bot's name on a line of its own, with its logo
-const NOT_MANAGED = `Availability and lineup are not managed by<span class="ett"><img src="/assets/logo-64.png" alt="">Elvi's Team Tracker</span>for this team. You may want to contact your team to use it.`;
+const NOT_MANAGED = `Availability and lineup are not managed by<span class="ett"><img src="${HOST ? 'logo-64.png' : '/assets/logo-64.png'}" alt="">Elvi's Team Tracker</span>for this team. You may want to contact your team to use it.`;
 function calNightCard(n) {
   const dt = `${n.dow.toUpperCase()} ${n.mon.toUpperCase()} ${n.day}`;
   return `${wkTab(n, dt)}<div class="in dv"><div class="d2">${n.games.length} GAME${n.games.length > 1 ? 'S' : ''} SCHEDULED</div>
@@ -312,9 +322,9 @@ function queueBoxes() {
 }
 // the app and a small phone: the whole page must fit (cards, Today, Earlier / Later), so the deck is scaled down
 function fit() {
-  const g = document.querySelector('.mlg'); if (!g) return;
+  const g = R.querySelector('.mlg'); if (!g) return;
   const top = $('sc').getBoundingClientRect().top + scrollY;
-  const under = document.querySelector('.mlg .mlnav').offsetHeight + $('pos').offsetHeight + 4;
+  const under = R.querySelector('.mlg .mlnav').offsetHeight + $('pos').offsetHeight + 4;
   const tabs = document.querySelector('.app-tabs');
   const room = innerHeight - top - under - (tabs ? tabs.getBoundingClientRect().height + 2 : 12);
   // Text no smaller than 85% of its design size (elvis, Nov 21: smaller than My clubs): when the room is short
@@ -326,13 +336,14 @@ function fit() {
 }
 // the header can still grow after the first draw (the css arrives after this file, a league note wraps):
 // fit again whenever it changes, and keep the scroll track the deck's height
+const hidden = () => !$('sc')?.clientWidth;      // the Activity is on another tab
 function refit() {
-  if (!$('sc')) return;
+  if (hidden()) return;
   fit();
   $('track').style.height = (Math.max(0, items.length - 1) * STEP() + $('sc').clientHeight) + 'px';
   if (els.length) paint();
 }
-new ResizeObserver(() => refit()).observe(document.querySelector('.mlg .top'));
+new ResizeObserver(() => refit()).observe(R.querySelector('.mlg .top'));
 addEventListener('load', refit);
 function build() {
   fit();
@@ -377,7 +388,7 @@ function build() {
   const w = D.games.filter((g) => g.res === 'W').length, ot = D.games.filter((g) => g.res === 'OTL').length;
   $('rec').innerHTML = `<b>${esc(D.clubName)}</b> &middot; ${w}-${D.games.length - w - ot}-${ot} &middot; ${D.games.length} games &middot; ${nights.length} nights${(D.upcoming || []).length + (D.calendar || []).length ? ` &middot; ${(D.upcoming || []).length + (D.calendar || []).length} coming` : ''}`;
 }
-document.addEventListener('click', (e) => {
+R.addEventListener('click', (e) => {
   const b = e.target.closest('.tt button'); if (!b) return;
   const card = b.closest('.in'), body = card.querySelector('.body'), mid = body.dataset.mid;
   card.querySelectorAll('.tt button').forEach((x) => x.classList.toggle('on', x === b));
@@ -460,7 +471,7 @@ function syncNight(card, u) {
   card.querySelectorAll('.av button').forEach((x) => { x.classList.toggle('on', x.dataset.c ? isOnC(u, x.dataset.c) : isOn(u, x.dataset.a)); if (x.dataset.a) x.innerHTML = avLabel(u, x.dataset.a); });
   card.querySelectorAll('.hrs button').forEach((x, i) => x.classList.toggle('off', u.hours[i].out));
 }
-document.addEventListener('click', (e) => {
+R.addEventListener('click', (e) => {
   const card = e.target.closest('.nt'); if (!card) return;
   const u = D.upcoming.find((x) => x.nightId === +card.querySelector('.av').dataset.nid);
   const b = e.target.closest('.av button'), h = e.target.closest('.hrs button');
@@ -505,7 +516,7 @@ function advanceFrom(u) {
     if (i >= 0) go(i); else toast('All your availability is in. Thanks!');
   }, 900);
 }
-document.addEventListener('click', (e) => {
+R.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]'); if (!b) return;
   const i = items.findIndex((it) => it.kind === 'night' && it.u.nightId === +b.dataset.go);
   if (i >= 0) go(i);
@@ -528,7 +539,7 @@ $('sc').addEventListener('wheel', (e) => {
   go(wheelTarget);
 }, { passive: false });
 $('prev').onclick = () => jump((from) => from - 1); $('next').onclick = () => jump((from) => from + 1);
-addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { go(cur() + 1); e.preventDefault(); } if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { go(cur() - 1); e.preventDefault(); } });
+addEventListener('keydown', (e) => { if (hidden()) return; if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { go(cur() + 1); e.preventDefault(); } if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { go(cur() - 1); e.preventDefault(); } });
 // A resize no longer rebuilds the deck (every card, every box score measured: seconds on a phone, and the phone
 // fires resizes for its bars and keyboard). A new width redraws the cards as they come in (fitSheets drops
 // columns for good); a new height only refits.
@@ -577,13 +588,13 @@ function renderPicker() {
 }
 // the line under the pills shows only while they slide
 let slideT;
-document.addEventListener('scroll', (e) => {
+R.addEventListener('scroll', (e) => {
   const c = e.target && e.target.classList;
   const pk = c && (c.contains('pk') || c.contains('body')) ? e.target : null;
   if (!pk) return;
   pk.classList.add('sliding'); clearTimeout(slideT); slideT = setTimeout(() => pk.classList.remove('sliding'), 700);
 }, true);
-document.addEventListener('click', (e) => {
+R.addEventListener('click', (e) => {
   const f = e.target.closest('.chip[data-fam]'); if (!f) return;
   famOpen = famOpen === f.dataset.fam ? null : f.dataset.fam; renderPicker();
 });
@@ -591,6 +602,23 @@ document.addEventListener('click', (e) => {
 // one wins, whatever order the answers come back in. A season that would not load gives the tab back.
 // A league seen in the last five minutes comes back at once: his answers are already in what we kept.
 let picks = 0;
+// Back on the Activity's tab: he may have posted a week or a lineup meanwhile. The deck stays on its card.
+if (HOST) {
+  HOST.shown = async () => {
+    refit();
+    const sid = curSeason, my = picks;
+    if (!D || D.season !== sid) return;
+    KEPT.clear();
+    const next = await season(sid);
+    if (my !== picks || JSON.stringify(next) === JSON.stringify(D)) return;
+    const id = (it) => `${it.kind} ${it.g?.matchId ?? it.g?.ts ?? it.u?.nightId ?? it.c?.gameId ?? it.n?.night ?? it.ph}`;
+    const was = items[cur()] && id(items[cur()]);
+    D = next;
+    renderPicker(); build();
+    $('sc').scrollTop = (items.length - 1 - Math.max(0, items.findIndex((it) => id(it) === was))) * STEP();
+    paint();
+  };
+}
 const KEPT = new Map(), KEEP_MS = 5 * 60 * 1000;
 async function season(sid) {
   const k = KEPT.get(sid);
@@ -617,7 +645,7 @@ async function pick(sid, front, focusNight) {
   if (my !== picks) return;
   deck.classList.remove('busy');
   D = next;
-  renderPicker(); document.querySelector('.chip.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); build();
+  renderPicker(); R.querySelector('.chip.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); build();
   const sc = $('sc'); sc.style.scrollSnapType = 'none';
   const at = focusNight ? items.findIndex((it) => it.kind === 'night' && it.u.nightId === focusNight) : -1;
   sc.scrollTop = (items.length - 1 - (at >= 0 ? at : (front || !D.active) ? 0 : todayIdx())) * STEP();
@@ -625,7 +653,7 @@ async function pick(sid, front, focusNight) {
   queueBoxes();
   requestAnimationFrame(() => { sc.style.scrollSnapType = 'y mandatory'; });
 }
-document.addEventListener('click', (e) => {
+R.addEventListener('click', (e) => {
   const b = e.target.closest('.chip[data-sid], .ss[data-sid]'); if (!b) return;
   // the pill already on (or this season's own pill): back to the front page of the deck (elvis, Nov 21)
   if (b.classList.contains('on') || +b.dataset.sid === curSeason) { go(items.length ? 0 : 0); return; }
@@ -637,7 +665,7 @@ document.addEventListener('click', (e) => {
 const wantNight = new URLSearchParams(location.search).get('night');
 get('/me/leagues' + (wantNight && /^\d{1,12}$/.test(wantNight) ? `?night=${wantNight}` : '')).then((ix) => {
   IDX = ix;
-  if (!IDX.seasons.length) { $('rec').textContent = 'No league games yet this era.'; document.querySelector('.mlnav').style.display = 'none'; return; }
+  if (!IDX.seasons.length) { $('rec').textContent = 'No league games yet this era.'; R.querySelector('.mlnav').style.display = 'none'; return; }
   // a load lands on the front page of the deck (elvis, Nov 21); a notification's link lands on its night
   return ix.focus ? pick(ix.focus, true, ix.focusNight) : pick(IDX.seasons[0].seasonId, true);
 }).catch(() => { $('rec').textContent = 'Could not load your leagues. Try again in a minute.'; });

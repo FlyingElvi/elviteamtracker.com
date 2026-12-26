@@ -4,7 +4,7 @@ h1:focus { outline: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* One narrow column: a question, then its answers. */
-.sp { max-width: 600px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 20px calc(56px + env(safe-area-inset-bottom)); }
+.sp { max-width: 600px; margin: 0 auto; padding: calc(28px + var(--top)) 20px calc(56px + env(safe-area-inset-bottom)); }
 .sp > * + * { margin-top: 12px; }
 .sp header { margin-bottom: 20px; }
 .sp h1 { margin: 0; font-size: 26px; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }

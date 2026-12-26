@@ -14,6 +14,8 @@
   var CLIENT_ID = (/^(\d+)\.discordsays\.com$/.exec(location.hostname) || [])[1];
   var sdk = null;
   var session = null;
+  // Discord's own strip covers the top of the page on a phone only (base.css).
+  if (/[?&]platform=mobile(&|$)/.test(location.search)) document.documentElement.classList.add('phone');
   var files = null;                 // where the Manage page's own files are, for this person
 
   function message(title, text, retry) {

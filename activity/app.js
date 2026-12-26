@@ -204,7 +204,7 @@
     var tree = box.attachShadow({ mode: 'open' });
     var css = document.createElement('link');
     css.rel = 'stylesheet';
-    css.href = 'seasons.css?v=37';
+    css.href = 'seasons.css?v=38';
     var deck = document.createElement('div');
     var host = window.SeasonsHost = { root: deck, call: window.ManageHost.call };
     return new Promise(function (done, failed) {
@@ -212,7 +212,7 @@
       css.onload = function () {
         var app = document.createElement('script');
         app.type = 'module';
-        app.src = 'seasons.js?v=37';
+        app.src = 'seasons.js?v=38';
         app.onload = function () { done(host); };
         app.onerror = failed;
         document.body.append(app);
@@ -221,9 +221,39 @@
     });
   }
 
+  // The team's Playbook, over everything: a page of its own in a frame, so its
+  // keys, names and look stay its own. Closing only hides it: what was being
+  // drawn is still there.
+  var playbook = null;
+  function openPlaybook(link) {
+    if (playbook) {
+      playbook.hidden = false;
+      if (playbook.contentWindow.shown) playbook.contentWindow.shown();
+    } else {
+      var query = new URL(link.getAttribute('href'), location.href).search;
+      window.PlaybookHost = {
+        call: window.ManageHost.call,
+        close: function () { playbook.hidden = true; document.body.classList.remove('in-playbook'); },
+        browser: function (play) {
+          sdk.commands.openExternalLink({ url: 'https://elviteamtracker.com/playbook/' + query + '&play=' + play })
+            .catch(function () { /* they said no */ });
+        }
+      };
+      playbook = document.createElement('iframe');
+      playbook.className = 'playbook';
+      playbook.title = 'Playbook';
+      playbook.src = 'playbook.html' + query;
+      document.body.append(playbook);
+    }
+    document.body.classList.add('in-playbook');
+    playbook.focus();
+  }
+
   // Discord keeps an Activity on its own page: a link goes to the person's browser.
   document.addEventListener('click', function (e) {
     var on = e.composedPath()[0];     // the link itself, inside the deck's own tree too
+    var p = on.closest && on.closest('a[data-playbook]');
+    if (p) { e.preventDefault(); openPlaybook(p); return; }
     var a = on.closest && on.closest('a[target=_blank]');
     if (!a || !sdk) return;
     e.preventDefault();

@@ -171,16 +171,16 @@
           button('Remove', 'stop', function () { go({ name: 'remove', club: target }); })));
     }
 
-    // Teams always show; long lists of affiliates and rivals fold, unless one
-    // of them needs a hand.
+    // Teams always show. Rivals start folded; a long list of affiliates too,
+    // unless one of them needs a hand.
     function clubGroup(title, kind) {
       var list = data.clubs.filter(function (c) { return c.kind === kind; });
       if (!list.length) return null;
       var rows = el('ul.clubs', {}, list.map(clubRow));
-      if (kind === 'primary' || list.length < 4) return el('div', {}, el('h3', {}, title), rows);
+      if (kind === 'primary' || (kind !== 'scout' && list.length < 4)) return el('div', {}, el('h3', {}, title), rows);
       var blocked = list.filter(function (c) { return c.channelId == null || !c.check.ok; }).length;
       var state = stack[0];
-      var isOpen = state[kind] === undefined ? blocked > 0 : state[kind];
+      var isOpen = state[kind] === undefined ? kind !== 'scout' && blocked > 0 : state[kind];
       return el('details.group', { open: isOpen, ontoggle: function (e) { state[kind] = e.target.open; } },
         el('summary', {}, title + ' (' + list.length + ')',
           blocked > 0 && el('span.tag.bad', {}, blocked + ' can’t post')), rows);

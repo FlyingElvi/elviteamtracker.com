@@ -109,3 +109,4 @@ html.app .mlg .top{padding-top:10px}
 .mlg.host .top{padding-top:4px}
 /* on a phone the season's card already gives this line (it stays for a message), and the five buttons fit */
 @media (max-width:640px){.mlg.host .rec:has(b){display:none}.mlg.host .mlnav{gap:5px;padding-left:8px;padding-right:8px}.mlg.host .mlnav button{padding:0 9px}}
+.mlg.host .chips[hidden]{display:none}

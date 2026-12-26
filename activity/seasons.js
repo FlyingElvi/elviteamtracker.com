@@ -574,6 +574,8 @@ function pillGroups() {
 }
 const lgImg = (x) => (x.leagueLogo ? `<img class="lgl" src="${esc(x.leagueLogo)}" alt="">` : '');
 function renderPicker() {
+  // in a team's Manage there is one team: its league needs no pill, unless it plays in several
+  if (HOST) { $('chips').hidden = leaguesOf().length < 2; refit(); }
   const sel = IDX.seasons.find((x) => x.seasonId === curSeason);
   const pill = (x, sub) => `<button class="chip${x.league === sel.league ? ' on' : ''}" data-sid="${x.seasonId}">${lgImg(x)}${esc(sub && x.shortName ? x.shortName : leagueLabel(x.league))}</button>`;
   const groups = pillGroups();
@@ -665,7 +667,7 @@ R.addEventListener('click', (e) => {
 const wantNight = new URLSearchParams(location.search).get('night');
 get('/me/leagues' + (wantNight && /^\d{1,12}$/.test(wantNight) ? `?night=${wantNight}` : '')).then((ix) => {
   IDX = ix;
-  if (!IDX.seasons.length) { $('rec').textContent = 'No league games yet this era.'; R.querySelector('.mlnav').style.display = 'none'; return; }
+  if (!IDX.seasons.length) { $('rec').textContent = HOST ? 'No league games with this team yet.' : 'No league games yet this era.'; R.querySelector('.mlnav').style.display = 'none'; return; }
   // a load lands on the front page of the deck (elvis, Nov 21); a notification's link lands on its night
   return ix.focus ? pick(ix.focus, true, ix.focusNight) : pick(IDX.seasons[0].seasonId, true);
 }).catch(() => { $('rec').textContent = 'Could not load your leagues. Try again in a minute.'; });

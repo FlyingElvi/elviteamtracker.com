@@ -13,6 +13,28 @@
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary">
 <link rel="stylesheet" href="/assets/site.css?v=2">
+<style>
+  /* The screens of the setup, side by side; on a phone they swipe. */
+  .shots { counter-reset: shot; list-style: none; padding: 0; margin: 22px 0; display: grid; gap: 22px;
+    grid-template-columns: repeat(3, 1fr); }
+  .shots.wide { grid-template-columns: 1fr 1.61fr; }
+  .shots li { margin: 0; counter-increment: shot; min-width: 0; }
+  .shots img { display: block; width: 100%; height: auto; margin-bottom: 12px; background: #0b0f14;
+    border: 1px solid var(--line); border-radius: 14px; }
+  .shots strong { display: block; }
+  .shots strong::before { content: counter(shot) ". "; color: var(--accent); }
+  .shots span { display: block; color: var(--fg-dim); font-size: 15px; line-height: 1.5; }
+  .help { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-elev); padding: 13px 16px; margin: 0 0 10px; }
+  .help summary { cursor: pointer; font-weight: 600; }
+  .help p { margin: 10px 0 0; color: var(--fg-dim); font-size: 15px; }
+  .help + p { margin-top: 16px; }
+  #help, #weeks, #availability { scroll-margin-top: 76px; }
+  @media (max-width: 700px) {
+    .shots, .shots.wide { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory;
+      margin-inline: -20px; padding: 0 20px 8px; scroll-padding-left: 20px; }
+    .shots li { flex: 0 0 74%; max-width: 300px; scroll-snap-align: start; }
+  }
+</style>
 </head>
 <body>
 
@@ -31,9 +53,8 @@
   <img class="hero-logo" src="/assets/logo-512.png" alt="Elvi's Team Tracker" width="140" height="140">
   <div>
   <h1>Add the bot to your Discord.</h1>
-  <p class="lede">Elvi's Team Tracker follows your EA NHL Pro Clubs team and posts every game
-  as it finishes — the real final score, the three stars, and who did what. Then it gives your
-  players cards, head-to-head records and leaderboards to argue over.</p>
+  <p class="lede">Your EA NHL Pro Clubs scores, posted on their own. Player cards, head-to-head
+  records, availability and lineups come with it.</p>
   <div class="cta-row">
     <a class="btn btn-primary" href="https://discord.com/oauth2/authorize?client_id=1514985481040035870&amp;scope=bot+applications.commands&amp;permissions=314368">Add to your server</a>
     <a class="btn" href="#setup">How to set it up</a>
@@ -44,127 +65,107 @@
 
 <main><div class="wrap">
 
-<section>
-  <h2>What it does</h2>
-  <p class="sub">Free, no ads, no premium tier.</p>
-  <ul class="features">
-    <li><strong>Automatic box scores</strong><span>Every game your club plays posts itself in the channel you pick — final score, three stars, and the full skater and goalie lines.</span></li>
-    <li><strong>Real scores, not segments</strong><span>When a private game lags out and gets replayed, the pieces are merged back into one true score instead of three fake ones.</span></li>
-    <li><strong>No games against the CPU</strong><span>Practice and scrimmage games against the computer are never stored and never counted toward anyone's stats.</span></li>
-    <li><strong>Player cards</strong><span>Players link their gamertag once with <code>/trackme</code>, then <code>/playercard</code> gives them a card with their season on it. Everything is on the web too, at <a href="/">ElviTeamTracker.com</a>.</span></li>
-    <li><strong>Card stats</strong><span>Flip the card to its Stats face for the full season and the OVRs behind it, filtered to the format you actually play. Open on every server.</span></li>
-    <li><strong>Head-to-head</strong><span><code>/versus</code> knows your record against any player or club, the teammates you win the most with, and the ones who own you.</span></li>
-    <li><strong>Leaderboards</strong><span>Skater and goalie boards: <code>/leaderboard server</code> for your server's clubs, or <code>/leaderboard club name:LG Montreal</code> for any club the bot has seen. Add <code>mode:</code> to keep only public 6s, public 3s or private 6s.</span></li>
-    <li><strong>Weekly availability</strong><span>A page inside Discord that collects who's in for which night, then builds the lineup and publishes it. When the bot has your league's schedule, the week goes up in one click, with each night's times and opponents.</span></li>
-    <li><strong>Tracked by name</strong><span>You type the start of your club's name. Nobody has to go dig up an EA club id.</span></li>
-  </ul>
+<section id="setup">
+  <h2>Set it up</h2>
+  <p class="sub">About a minute, right inside Discord, on a computer or a phone. You need <strong>Manage Server</strong>.</p>
+
+  <p><a href="https://discord.com/oauth2/authorize?client_id=1514985481040035870&amp;scope=bot+applications.commands&amp;permissions=314368">Add the bot</a> to your server, then hit <strong>⚙️ Basic Server Setup</strong>
+  on its welcome message. <code>/elvisetup</code> opens the same page any time.</p>
+
+  <ol class="shots">
+    <li>
+      <img src="img/setup.webp" width="640" height="1116" loading="lazy" alt="The setup page, asking what you want to do">
+      <strong>Add a club</strong>
+      <span>Your team first.</span>
+    </li>
+    <li>
+      <img src="img/club.webp" width="640" height="1116" loading="lazy" alt="Searching a club by the start of its name">
+      <strong>Find it</strong>
+      <span>Type the start of its name, as it is in the game.</span>
+    </li>
+    <li>
+      <img src="img/ready.webp" width="640" height="1116" loading="lazy" alt="The summary, with the club, its channel and which games get posted">
+      <strong>Pick its channel</strong>
+      <span>Choose which games get posted, and you’re done.</span>
+    </li>
+  </ol>
+
+  <p>Scores post themselves from then on. Add an affiliate or a rival the same way, and turn on
+  <strong>Challenges</strong> on the same page if you want them posted.</p>
 </section>
 
-<section id="setup">
-  <h2>Setting it up</h2>
-  <p class="sub">Two steps, about a minute. You need <strong>Manage Server</strong> on the Discord server.</p>
+<section id="availability">
+  <h2>Play in a league?</h2>
+  <p class="sub">Get your weekly availability and your lineups too. Same page, under <strong>Leagues</strong>. Once per team.</p>
 
-  <ol class="steps">
+  <ol class="shots">
     <li>
-      <strong>Add the bot</strong>
-      Use <a href="https://discord.com/oauth2/authorize?client_id=1514985481040035870&amp;scope=bot+applications.commands&amp;permissions=314368">the install link</a>
-      and pick your server. It installs to the server — there is no account install.
+      <img src="img/league.webp" width="640" height="1116" loading="lazy" alt="Picking the league the team plays in">
+      <strong>Pick your league</strong>
+      <span>The nights and times come with it. Not there? Create it.</span>
     </li>
     <li>
-      <strong>Add your club</strong>
-      The bot posts a welcome message. Hit <strong>⚙️ Basic Server Setup</strong> on it — or run
-      <code>/elvisetup</code> any time — then <strong>➕ Add a club</strong>: what it is (your team),
-      all games or private games only, the channel its scores go to, and the <em>start</em> of
-      its name — often your league's prefix, like <code>LG</code>. Pick it from the results and
-      confirm.
-    </li>
-  </ol>
-
-  <p>That's it. Games post in that channel from then on. Several teams, an affiliate, a rival
-  you scout? Add each one the same way, each in its own channel.</p>
-
-  <p>Prefer a command? In the channel where you want scores, run
-  <code>/trackprimaryclub name:&lt;start of your club's name&gt;</code>, or
-  <code>clubid:&lt;id&gt;</code> if you already know your EA club id.</p>
-
-  <div class="note warn">
-    <p><strong>The bot has to be allowed to post in that channel — including attachments.</strong>
-    Adding it to the server grants the permissions server-wide, but <em>a channel can override
-    them</em>, and a private channel starts with the bot locked out entirely.</p>
-    <p>In that channel: <strong>Edit Channel → Permissions → add Elvi's Team Tracker</strong>
-    (or a role it has), and make sure all four are allowed:</p>
-    <ul>
-      <li><strong>View Channel</strong></li>
-      <li><strong>Send Messages</strong></li>
-      <li><strong>Embed Links</strong> — box scores are embeds; without it they arrive blank.</li>
-      <li><strong>Attach Files</strong> — cards and scoreboards are rendered images. Without it
-      the bot has nothing it can send, and the game looks like it was simply skipped.</li>
-    </ul>
-    <p>If games are silently not appearing and nothing in Discord explains why, this is almost
-    always the reason. Posting in a thread needs <strong>Send Messages in Threads</strong> as
-    well.</p>
-  </div>
-
-
-  <h3>Options on <code>/trackprimaryclub</code>, if you use the command</h3>
-  <table class="cmds">
-    <thead><tr><th>Option</th><th>What it does</th></tr></thead>
-    <tbody>
-      <tr><td><code>emoji:</code></td><td>Shows a logo next to your club in scoreboards. Upload the emoji to <em>your</em> server first (Server Settings → Emoji) — a bot can't use emojis from servers it isn't in.</td></tr>
-      <tr><td><code>matches:</code></td><td><code>all</code> (default), or <code>private_only</code> if you only want league games posted.</td></tr>
-      <tr><td><code>backfill:</code></td><td>0–5. How many already-played games to post right now. Default 0.</td></tr>
-    </tbody>
-  </table>
-
-  <div class="note warn">
-    <p><strong>Don't see <code>/elvisetup</code>?</strong> Three things, in this order:</p>
-    <ol>
-      <li><strong>Do you have Manage Server?</strong> Every setup command is admin-only, and Discord <em>hides</em> a command you can't run rather than greying it out. If <code>/trackme</code> shows up but <code>/elvisetup</code> doesn't, this is why.</li>
-      <li><strong>Just added the bot?</strong> Commands can take up to an hour to appear on a new server. Ctrl+R (Cmd+R on Mac) in Discord usually forces it.</li>
-      <li><strong>Server Settings → Integrations → Elvi's Team Tracker → Commands.</strong> If somebody already restricted it there, that setting wins.</li>
-    </ol>
-  </div>
-
-  <h3 id="availability">Weekly availability, if your team plays in a league</h3>
-  <p>The availability manager collects who's in for which night, builds the lineups and
-  publishes them. Set it up once per team, in a page that opens right inside Discord, on a
-  computer or a phone. The setup needs <strong>Manage Server</strong>; after that, the team's
-  management role can run the weeks and the lineups too.</p>
-
-  <ol class="steps">
-    <li>
-      <strong>Pick the team's league</strong>
-      Run <code>/elvisetup</code>, and under <strong>Leagues</strong> pick your team's. For
-      leagues the bot already knows, like the LMS or the AXHL, the nights and the game times
-      are filled in already. Yours isn't there? Create it on the same screen.
+      <img src="img/channels.webp" width="640" height="1116" loading="lazy" alt="Picking the availability, lineups and management channels">
+      <strong>Pick the channels</strong>
+      <span>Sign-ups, lineups, and one for your managers.</span>
     </li>
     <li>
-      <strong>Pick the channels and the role</strong>
-      Where the availability posts go, where the lineups go, where the team's managers meet, and
-      the role that can run the team without Manage Server.
-    </li>
-    <li>
-      <strong>Post the management panel</strong>
-      One message with one button, <strong>Manage weeks and lineups</strong>, in the management
-      channel. It opens the team's page inside Discord.
-    </li>
-    <li>
-      <strong>The season</strong>
-      When the bot follows your league, its season opens on its own. Otherwise, start one in
-      <strong>📅 Week setup</strong>. Between two seasons you can also add off-season weeks.
+      <img src="img/roles.webp" width="640" height="1116" loading="lazy" alt="Picking the roles that run the team">
+      <strong>Pick who runs it</strong>
+      <span>These roles run the team without Manage Server.</span>
     </li>
   </ol>
 
-  <p>Then, every week:</p>
-  <ul>
-    <li><strong>Start the week</strong> in <strong>📅 Week setup</strong>. Tick the nights and
-    the times, and the bot puts up one sign-up post per night. When your league negotiates its
-    nights, a pulse can ask the players first which ones work.</li>
-    <li><strong>Players answer</strong> on each night's post: In, Maybe or Out, and the game times
-    that don't work for them.</li>
-    <li><strong>🏒 Lineups</strong> builds the lineups. Tap a player, then a spot, or drag him
-    there, and publish. Each published lineup asks its players to confirm, and their answer
-    shows next to their name.</li>
+  <p>Last step, <strong>Post Management Panel</strong>: your managers open everything from that one
+  button.</p>
+</section>
+
+<section id="weeks">
+  <h2>Every week</h2>
+  <p class="sub">Two tabs, and the bot does the posting.</p>
+
+  <ol class="shots wide">
+    <li>
+      <img src="img/week.webp" width="640" height="1116" loading="lazy" alt="Week setup, with the nights and games of the week">
+      <strong>Start the week</strong>
+      <span>One tap posts a sign-up per night. Players answer In, Maybe or Out.</span>
+    </li>
+    <li>
+      <picture>
+        <source media="(max-width: 700px)" srcset="img/lineups-phone.webp" width="640" height="1116">
+        <img src="img/lineups.webp" width="1400" height="1512" loading="lazy" alt="The lineups, with a filled night and suggested players for the next one">
+      </picture>
+      <strong>Make the lineups</strong>
+      <span>See who’s in, tap a player then a spot, or drag them there. Publish, and the players get asked to confirm.</span>
+    </li>
+  </ol>
+</section>
+
+<section id="help">
+  <h2>Something’s off?</h2>
+  <details class="help"><summary>Games don’t show up</summary>
+    <p>A channel can block the bot even when the server allows it. Open <code>/elvisetup</code>: a
+    channel it can’t post in is marked, with what to change. It needs <strong>View Channel</strong>,
+    <strong>Send Messages</strong>, <strong>Embed Links</strong> and <strong>Attach Files</strong>.</p>
+  </details>
+  <details class="help"><summary>I don’t see <code>/elvisetup</code></summary>
+    <p>Discord hides it from anyone without <strong>Manage Server</strong>. Just added the bot? Press
+    Ctrl+R (Cmd+R on a Mac). Still nothing: look in Server Settings → Integrations → Elvi’s Team
+    Tracker, somebody may have restricted it.</p>
+  </details>
+  <p>Anything else, <a href="https://discord.gg/xJgUDyUhtP">ask in the support server</a>.</p>
+</section>
+
+<section>
+  <h2>What it does</h2>
+  <p class="sub">Free, no ads.</p>
+  <ul class="features">
+    <li><strong>Automatic box scores</strong><span>The final score, the three stars and every player’s line, in the channel you pick.</span></li>
+    <li><strong>Real scores</strong><span>A private game that lags out and gets replayed counts as one game. Games against the CPU never count.</span></li>
+    <li><strong>Player cards</strong><span><code>/trackme</code> once, then <code>/playercard</code>. On the web too, at <a href="/">ElviTeamTracker.com</a>.</span></li>
+    <li><strong>Head-to-head</strong><span><code>/versus</code> knows your record against any player or club.</span></li>
+    <li><strong>Leaderboards</strong><span><code>/leaderboard</code> for your server, or for any club the bot has seen.</span></li>
+    <li><strong>Availability and lineups</strong><span>Who’s in for which night, then the lineup, all inside Discord.</span></li>
   </ul>
 </section>
 
@@ -193,16 +194,10 @@
   <table class="cmds">
     <thead><tr><th>Command</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td><code>/elvisetup</code></td><td>The server's setup, in a page that opens inside Discord. Add a club — your team, an affiliate (only the games your players are in) or a scouted rival (only its matchups against your other rivals) — with its channel and its games, all or private only. Your teams' leagues and their <a href="#availability">weekly availability</a> are set up there too.</td></tr>
+      <tr><td><code>/elvisetup</code></td><td>The setup page: clubs, channels, leagues and managers. See <a href="#setup">Set it up</a>.</td></tr>
       <tr><td><code>/trackprimaryclub</code></td><td>Your club, by command. Its games post in the channel you run this in.</td></tr>
     </tbody>
   </table>
-
-  <div class="note">
-    <p>A few extras — challenges, milestone chases, streak records — are switched on server by
-    server rather than shipped to everyone at once. If you want them on yours,
-    <a href="https://discord.gg/xJgUDyUhtP">say so in the support server</a>.</p>
-  </div>
 </section>
 
 <section>
@@ -227,7 +222,7 @@
   <p>It does <strong>not</strong> ask for Read Message Content, Manage Messages, Kick, Ban, or
   anything else that touches your members.</p>
   <p>Granting these when you add the bot covers the server. It does not override a channel that
-  denies them — see <a href="#setup">the note in Setting it up</a>.</p>
+  denies them — see <a href="#help">Something’s off?</a>.</p>
 
   <h3>Where your data goes</h3>
   <p>Onto one self-hosted server, and nowhere else. It isn't sold, shared or used for ads, and

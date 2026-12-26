@@ -52,6 +52,7 @@ h1:focus { outline: none; }
 .club-main > * { display: block; overflow-wrap: anywhere; }
 .club-main strong { font-weight: 650; }
 .club-main small { color: var(--fg-dim); font-size: 13px; }
+.club-main .cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .club-acts { display: flex; gap: 6px; flex: none; }
 
 .where { font-size: 14px; font-weight: 600; }
@@ -100,7 +101,10 @@ h1:focus { outline: none; }
 .radios legend { padding: 0; margin-bottom: 10px; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
 .radio { cursor: pointer; display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 11px 16px; background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius); }
 .radio + .radio { margin-top: 8px; }
-.radio:hover { border-color: var(--accent); }
+.in + .radios { margin-top: 12px; }
+.choice + .radios { margin-top: 28px; }
+.radio.off { cursor: default; opacity: .6; }
+.radio:hover:not(.off) { border-color: var(--accent); }
 .radio:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
 .radio:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .radio input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); outline: none; }

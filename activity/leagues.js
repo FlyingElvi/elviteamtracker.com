@@ -71,12 +71,20 @@
           another, { disabled: !all.length }),
         set.length > 0 && el('ul.clubs', {}, set.map(function (t) {
           return el('li.club', {}, logo(t, t.league || t.name),
-            el('div.club-main', {}, el('strong', {}, t.name), el('small', {}, t.league || 'No league picked yet'),
+            el('div.club-main', {}, el('strong', {}, t.name), el('small', {}, t.league || 'No league picked yet'), managedBy(t),
               !ready(from(t)) && el('span.where.no', {}, 'A channel is missing')),
             el('div.club-acts', {},
               usable(t.managementChannelId) && button('Post Management Panel', '', function () { postPanel(t); }),
               button('Change', '', function () { start(t); })));
         })));
+    }
+
+    // Its management roles, on one line: the names cut short show whole on hover.
+    function managedBy(team) {
+      var names = kit.data().roles.filter(function (r) { return team.roleIds.indexOf(r.id) >= 0; })
+        .map(function (r) { return '@' + r.name; });
+      var text = 'Managed by ' + (names.length ? names.join(', ') : 'the server’s managers');
+      return el('small.cut', { title: text }, text);
     }
 
     // Set up before this page existed, a team can have its channels and no league.
@@ -201,7 +209,7 @@
       label();
       return screen('Who runs ' + s.team.name + '?', 'These roles can use the management panel and make the lineups. '
         + 'People with Manage Server always can. Pick up to ' + MAX_ROLES + '.',
-        kit.roleList(state, kit.data().roles, s.roles, MAX_ROLES, function (ids) { s.roles = ids; label(); }), on);
+        kit.roleList(state, kit.data().roles, s.roles, MAX_ROLES, function (ids) { s.roles = ids; label(); }, on), on);
     }
 
     // --------------------------------------------------------- the one save

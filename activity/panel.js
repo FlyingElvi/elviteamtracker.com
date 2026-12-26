@@ -182,7 +182,7 @@
         el('div.club-acts', {},
           blocked && club.channelId != null
             && button('Fix', 'go', function () { go({ name: 'fix', club: target }); }),
-          button('Change channel', '', function () { go({ name: 'move', club: target, channelId: null, filter: '' }); }),
+          button('Edit', '', function () { go({ name: 'edit', club: target, draft: draftOf(club) }); }),
           button('Remove', 'stop', function () { go({ name: 'remove', club: target }); })));
     }
 
@@ -285,7 +285,9 @@
     }
 
     // Roles to tick, `max` at most (one at a time when it is 1).
-    function roleList(state, roles, picked, max, changed) {
+    // A long list has its button (`on`) at the top too.
+    function roleList(state, roles, picked, max, changed, on) {
+      var twin = roles.length > 12 && button(on.textContent, 'go.big', function () { on.click(); });
       var box = el('fieldset.radios', { disabled: busy });
       function fill() {
         var wanted = state.filter.trim().toLowerCase().replace(/^@/, '');
@@ -300,11 +302,12 @@
                 .concat(e.target.checked ? [r.id] : []);
               if (max === 1 || picked.length >= max - 1) fill();
               changed(picked);
+              if (twin) twin.textContent = on.textContent;
             } }), el('strong', {}, '@' + r.name));
         })));
       }
       fill();
-      return [roles.length > 12 && el('input.in', { type: 'text', placeholder: 'Find a role', 'aria-label': 'Find a role',
+      return [twin, roles.length > 12 && el('input.in', { type: 'text', placeholder: 'Find a role', 'aria-label': 'Find a role',
         autocomplete: 'off', value: state.filter, oninput: function (e) { state.filter = e.target.value; fill(); } }),
         roles.length ? box : el('p.lead', {}, 'This server has no roles yet.')];
     }
@@ -427,6 +430,21 @@
         channelList(state, null, use));
     }
 
+    // One answer among a few, all in sight. An option: { id, title, text, off }.
+    function radios(name, ask, options, value, onpick) {
+      return el('fieldset.radios', { disabled: busy }, el('legend', {}, ask), options.map(function (o) {
+        return el('label.radio' + (o.off ? '.off' : ''), {},
+          el('input', { type: 'radio', name: name, value: o.id, checked: value === o.id, disabled: !!o.off,
+            onchange: function () { onpick(o.id); } }),
+          el('span', {}, el('strong', {}, o.title), el('small', {}, o.off || o.text)));
+      }));
+    }
+    function gamesPicker(it, changed) {
+      return radios('games', 'Which games get posted?', Object.keys(GAMES).map(function (g) {
+        return { id: g, title: GAMES[g], text: GAMES_TEXT[g] };
+      }), it.games, function (g) { it.games = g; changed(); });
+    }
+
     function readyScreen(state) {
       var add = state.add;
       var c = channel(add.channelId);
@@ -438,13 +456,7 @@
           el('div', {}, el('dt', {}, 'It is'), el('dd', {}, rival ? 'A rival of ' + rival.name : kind)),
           el('div', {}, el('dt', {}, 'Posts in'), el('dd', {}, where({ channelId: add.channelId, channel: c && c.name,
             category: c && c.category, check: c ? c.check : { ok: false } })))),
-        el('fieldset.radios', { disabled: busy }, el('legend', {}, 'Which games get posted?'),
-          Object.keys(GAMES).map(function (g) {
-            return el('label.radio', {},
-              el('input', { type: 'radio', name: 'games', value: g, checked: add.games === g,
-                onchange: function () { add.games = g; } }),
-              el('span', {}, el('strong', {}, GAMES[g]), el('small', {}, GAMES_TEXT[g])));
-          })),
+        gamesPicker(add, function () {}),
         c && !c.check.ok && fix(c.check, '#' + c.name),
         button(busy ? 'Adding…' : 'Add ' + add.club.name, 'go.big', function () {
           run('add', { clubId: Number(add.club.clubId), channelId: add.channelId, kind: add.kind,
@@ -464,34 +476,17 @@
         button('I’m done', 'go.big', function () { home(); }));
     }
 
-    // ------------------------------------------------ move, remove, fix, on
+    // ------------------------------------------------ edit, remove, fix, on
 
-    function moveScreen(state) {
-      var club = clubOf(state);
-      if (!club) return gone();
-      if (!state.channelId) {
-        return screen('Where should ' + club.name + ' post?', 'Only its next games. What is already posted stays where it is.',
-          channelList(state, club.channelId, function (id) {
-            go({ name: 'move', club: state.club, channelId: id, filter: '' });
-          }));
-      }
-      var to = channelPath(state.channelId);
-      return screen('Change ' + club.name + '’s channel?', 'Its next games get posted in ' + to + '. What is already posted stays where it is.',
-        button(busy ? 'Changing…' : 'Change the channel', 'go.big', function () {
-          run('move', { clubId: club.clubId, platform: club.platform, channelId: state.channelId },
-            function () { home(club.name + ' now posts in ' + to + '.'); });
-        }));
-    }
+    function draftOf(club) { return { channelId: club.channelId, kind: club.kind, games: GAMES_OF[club.games] }; }
 
-    function removeScreen(state) {
-      var club = clubOf(state);
-      if (!club) return gone();
+    // A team takes its league life along when it goes: all of it is said first.
+    function losing(club) {
       var team = club.kind === 'primary' && ((data.leagues || {}).teams || []).filter(function (t) {
         return t.clubId === club.clubId && t.platform === club.platform;
       })[0];
       var going = team && team.leaving || {};
       function some(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
-      // A team takes its league life along: say all of it before the button.
       var lost = [
         going.season && 'Its season here' + (going.weeks ? ': ' + some(going.weeks, 'week')
           + ', with the answers and the lineups' : ''),
@@ -499,13 +494,57 @@
         team && team.league && 'Its ' + team.league + ' setup, its managers and its management panel',
         going.rivals && (going.rivals === 1 ? 'The rival' : 'The ' + going.rivals + ' rivals') + ' tracked for it'
       ].filter(Boolean);
-      return screen(going.season ? 'Are you sure?' : 'Remove ' + club.name + '?',
-        (going.season ? club.name + ' is playing ' + going.season + '. ' : '') + 'Its posts stop in this server. '
-        + 'Its games and stats are kept, and you can add it back any time.',
-        lost.length > 0 && el('div.fix', {}, el('b', {}, 'This goes away too'),
-          el('ul', {}, lost.map(function (line) { return el('li', {}, line); }))),
-        button(busy ? 'Removing…' : going.season ? 'End the season and remove it' : 'Remove ' + club.name, 'stop.big', function () {
-          run('remove', { clubId: club.clubId, platform: club.platform, endSeason: !!going.season },
+      return { season: going.season, box: lost.length > 0 && el('div.fix', {}, el('b', {}, 'This goes away too'),
+        el('ul', {}, lost.map(function (line) { return el('li', {}, line); }))) };
+    }
+
+    // Everything about a tracked club on one screen; a rival stays a rival.
+    function editScreen(state) {
+      var club = clubOf(state);
+      if (!club) return gone();
+      var draft = state.draft;
+      var now = draftOf(club);
+      var c = channel(draft.channelId);
+      var end = el('div', {});
+      function fill() {
+        var leaves = now.kind === 'primary' && draft.kind !== 'primary' ? losing(club) : {};
+        var same = Object.keys(now).every(function (key) { return now[key] === draft[key]; });
+        end.replaceChildren.apply(end, [leaves.season && el('p.lead', {}, club.name + ' is playing ' + leaves.season + '.'),
+          leaves.box, button(busy ? 'Saving…' : leaves.season ? 'End the season and save' : 'Save', 'go.big', function () {
+            run('edit', { clubId: club.clubId, platform: club.platform, channelId: draft.channelId, kind: draft.kind,
+              games: draft.games, endSeason: !!leaves.season }, function () { home(club.name + ' is updated.'); });
+          }, same || draft.channelId == null)].filter(Boolean));
+      }
+      fill();
+      return screen('Edit ' + club.name, 'It counts from the next game. What is already posted stays where it is.',
+        choice('Channel', null, function () { go({ name: 'editChannel', club: state.club, draft: draft, filter: '' }); },
+          { extra: draft.channelId === club.channelId || !c ? where(club)
+            : where({ channelId: c.id, channel: c.name, category: c.category, check: c.check }) }),
+        club.kind !== 'scout' && radios('kind', 'What is it to this server?', KINDS.slice(0, 2).map(function (k) {
+          return { id: k.id, title: k.title, text: k.text, off: k.id === 'affiliate' && club.kind === 'primary'
+            && teams().length < 2 && 'It is your only team, and an affiliate needs one.' };
+        }), draft.kind, function (kind) { draft.kind = kind; fill(); }),
+        gamesPicker(draft, fill), end);
+    }
+
+    function editChannelScreen(state) {
+      var club = clubOf(state);
+      if (!club) return gone();
+      return screen('Where should ' + club.name + ' post?', null, channelList(state, club.channelId, function (id) {
+        state.draft.channelId = id;
+        show([stack[0], { name: 'edit', club: state.club, draft: state.draft }]);
+      }));
+    }
+
+    function removeScreen(state) {
+      var club = clubOf(state);
+      if (!club) return gone();
+      var leaves = losing(club);
+      return screen(leaves.season ? 'Are you sure?' : 'Remove ' + club.name + '?',
+        (leaves.season ? club.name + ' is playing ' + leaves.season + '. ' : '') + 'Its posts stop in this server. '
+        + 'Its games and stats are kept, and you can add it back any time.', leaves.box,
+        button(busy ? 'Removing…' : leaves.season ? 'End the season and remove it' : 'Remove ' + club.name, 'stop.big', function () {
+          run('remove', { clubId: club.clubId, platform: club.platform, endSeason: !!leaves.season },
             function () { home(club.name + ' is removed.'); });
         }));
     }
@@ -517,7 +556,7 @@
       if (!it) return null;
       return state.post ? { post: it, change: { name: 'post', post: it.id, filter: '' }, ok: it.title + ' go in ',
         broken: it.title + ' aren’t getting posted' }
-        : { post: it, change: { name: 'move', club: state.club, channelId: null, filter: '' }, ok: it.name + ' posts in ',
+        : { post: it, change: { name: 'editChannel', club: state.club, draft: draftOf(it), filter: '' }, ok: it.name + ' posts in ',
           broken: it.name + ': its scores aren’t getting posted' };
     }
 
@@ -552,7 +591,7 @@
     // ---------------------------------------------------------------- draw
 
     var SCREENS = { home: homeScreen, which: whichScreen, kind: kindScreen, rivalOf: rivalOfScreen, place: placeScreen,
-      ready: readyScreen, added: addedScreen, move: moveScreen, remove: removeScreen, fix: fixScreen,
+      ready: readyScreen, added: addedScreen, edit: editScreen, editChannel: editChannelScreen, remove: removeScreen, fix: fixScreen,
       post: postScreen };
     var kit = { el: el, badge: badge, crest: crest, crested: crested, choice: choice, button: button, screen: screen,
       go: go, back: back, show: show, home: home, run: run, draw: draw, channel: channel, channelPath: channelPath,

@@ -129,7 +129,7 @@
         kit.roleList(state, known(), state.picked, MAX_ROLES, function (ids) {
           state.picked = ids;
           on.textContent = label();
-        }), on);
+        }, on), on);
     }
 
     function lobbyReadyScreen(state) {
@@ -217,7 +217,7 @@
         + 'role to let its people do it too.', kit.roleList(state, others, state.picked, 1, function (ids) {
         state.picked = ids;
         on.textContent = label();
-      }), on);
+      }, on), on);
     }
 
     return { homeSection: homeSection, fixing: fixing, screens: { lobbyPanel: lobbyPanelScreen,

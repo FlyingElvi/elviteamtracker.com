@@ -74,6 +74,12 @@ h1:focus { outline: none; }
 .btn:disabled { opacity: .45; cursor: default; }
 
 .in { width: 100%; min-height: 50px; padding: 10px 14px; background: var(--bg-sunk); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius); font-size: 17px; }
+.search { position: relative; }
+.search .in { padding-right: 58px; }
+.lens { position: absolute; right: 3px; top: 3px; bottom: 3px; width: 48px; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--accent); cursor: pointer; }
+.lens::before { content: ''; position: absolute; left: 15px; top: 12px; width: 15px; height: 15px; border: 2.5px solid currentColor; border-radius: 50%; }
+.lens::after { content: ''; position: absolute; left: 28px; top: 28px; width: 9px; height: 2.5px; border-radius: 2px; background: currentColor; transform: rotate(45deg); }
+.lens:disabled { color: var(--fg-dim); opacity: .5; cursor: default; }
 .in + .channels { margin-top: 12px; }
 .in::placeholder { color: var(--fg-dim); opacity: 1; }
 

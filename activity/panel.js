@@ -62,7 +62,7 @@
     var problem = null;               // what went wrong, on the current screen
     var note = null;                  // a small "done" line on the home
     var searchTimer = null;
-    var searchSeq = 0;
+    var searchSeq = 0, searching = false;
 
     function top() { return stack[stack.length - 1]; }
     function channel(id) { return data.channels.filter(function (c) { return c.id === id; })[0]; }
@@ -324,30 +324,71 @@
       document.getElementById('found-note').textContent = state.note;
     }
 
+    // Every search is a question to EA. So: once they stop typing, one at a
+    // time, and never again for a name (or a longer one) that found nothing.
+    var NONE = 'No club starts with that. Try the start of its name, often the league’s prefix.';
+    var nothing = [];
+
     function type(state, value) {
       state.text = value;
       state.found = null;
       clearTimeout(searchTimer);
-      var mine = ++searchSeq;
+      searchSeq++;
       var name = value.trim();
       state.note = name.length < 2 ? '' : 'Searching EA…';
+      if (name.length >= 2) searchTimer = setTimeout(function () { ask(state); }, name.length < 3 ? 1500 : 800);
       results(state);
-      if (name.length < 2) return;
-      searchTimer = setTimeout(function () {
-        api.search(name).then(function (found) {
-          state.found = found.clubs;
-          state.note = found.clubs.length ? '' : 'No club starts with that. Try the start of its name, '
-            + 'often the league’s prefix.';
-        }, function (err) { state.note = err.message; }).then(function () {
-          if (mine === searchSeq) results(state);
-        });
-      }, 500);
+      lens(state);
+    }
+
+    function ask(state) {
+      var name = state.text.trim().toLowerCase();
+      clearTimeout(searchTimer);
+      if (name.length < 2 || top() !== state) return;
+      if (nothing.some(function (none) { return name.indexOf(none) === 0; })) {
+        state.found = [];
+        state.note = NONE;
+        results(state);
+        lens(state);
+        return;
+      }
+      if (searching) { searchTimer = setTimeout(function () { ask(state); }, 200); return; }
+      searching = true;
+      state.note = 'Searching EA…';
+      results(state);
+      lens(state);
+      var mine = searchSeq;
+      api.search(name).then(function (found) {
+        if (found.answered !== false && !found.clubs.length) nothing.push(name);
+        if (mine !== searchSeq) return;
+        state.found = found.clubs;
+        state.note = found.answered === false
+          ? 'EA did not answer. ' + (found.clubs.length ? 'These are the clubs the bot already knows.' : 'Try again in a moment.')
+          : found.clubs.length ? '' : NONE;
+        // Only a search that went wrong is worth another click.
+        state.asked = found.answered === false ? null : name;
+      }, function (err) { if (mine === searchSeq) state.note = err.message; }).then(function () {
+        if (mine === searchSeq) results(state);
+        setTimeout(function () { searching = false; lens(state); }, 1000);
+      });
+    }
+
+    // The magnifier: for whoever is not sure the typing searched.
+    function lens(state) {
+      var button = document.getElementById('lens');
+      if (!button || top() !== state) return;
+      var name = state.text.trim().toLowerCase();
+      button.disabled = searching || name.length < 2 || state.asked === name
+        || nothing.some(function (none) { return name.indexOf(none) === 0; });
     }
 
     function whichScreen(state) {
+      setTimeout(function () { lens(state); });
       return screen('Which club?', 'Type the start of its name, as it is in the game.',
-        el('input.in', { id: 'name', type: 'text', maxlength: '40', autocomplete: 'off', spellcheck: false,
-          'aria-label': 'Club name', value: state.text, oninput: function (e) { type(state, e.target.value); } }),
+        el('form.search', { onsubmit: function (e) { e.preventDefault(); if (!document.getElementById('lens').disabled) ask(state); } },
+          el('input.in', { id: 'name', type: 'text', maxlength: '40', autocomplete: 'off', spellcheck: false, enterkeyhint: 'search',
+            'aria-label': 'Club name', value: state.text, oninput: function (e) { type(state, e.target.value); } }),
+          el('button.lens', { id: 'lens', type: 'submit', 'aria-label': 'Search' })),
         el('p.lead', { id: 'found-note', role: 'status' }), el('div.list', { id: 'found' }));
     }
 

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add the bot — Elvi's Team Tracker</title>
+<meta name="description" content="Add Elvi's Team Tracker to your Discord: automatic box scores for your EA NHL Pro Clubs team, player cards, head-to-head records and leaderboards.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/assets/logo-180.png">
+<meta property="og:title" content="Elvi's Team Tracker — add the bot">
+<meta property="og:description" content="EA NHL Pro Clubs stats, posted in your Discord.">
+<meta property="og:image" content="https://elviteamtracker.com/assets/logo-512.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="/assets/site.css?v=2">
+<style>
+  /* The screens of the setup, side by side; on a phone they swipe. */
+  .shots { counter-reset: shot; list-style: none; padding: 0; margin: 22px 0; display: grid; gap: 22px;
+    grid-template-columns: repeat(3, 1fr); }
+  .shots.wide { grid-template-columns: 1fr 1.61fr; }
+  .shots li { margin: 0; counter-increment: shot; min-width: 0; }
+  .shots img { display: block; width: 100%; height: auto; margin-bottom: 12px; background: #0b0f14;
+    border: 1px solid var(--line); border-radius: 14px; }
+  .shots strong { display: block; }
+  .shots strong::before { content: counter(shot) ". "; color: var(--accent); }
+  .shots span { display: block; color: var(--fg-dim); font-size: 15px; line-height: 1.5; }
+  .help { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-elev); padding: 13px 16px; margin: 0 0 10px; }
+  .help summary { cursor: pointer; font-weight: 600; }
+  .help p { margin: 10px 0 0; color: var(--fg-dim); font-size: 15px; }
+  .help + p { margin-top: 16px; }
+  #help, #weeks, #availability { scroll-margin-top: 76px; }
+  @media (max-width: 700px) {
+    .shots, .shots.wide { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory;
+      margin-inline: -20px; padding: 0 20px 8px; scroll-padding-left: 20px; }
+    .shots li { flex: 0 0 74%; max-width: 300px; scroll-snap-align: start; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav"><div class="wrap">
+  <a class="nav-brand" href="/"><img src="/assets/logo-64.png" alt="" width="26" height="26">Elvi's Team Tracker</a>
+  <div class="nav-links">
+    <a href="/">Overview</a>
+    <a href="/changelog/">What's new</a>
+    <a href="/playercards/">Cards</a>
+    <a href="/leaderboards/">Leaderboards</a>
+    <a href="/setup/" data-tail aria-current="page">Add the bot</a>
+  </div>
+</div></nav>
+
+<header class="hero"><div class="wrap hero-grid">
+  <img class="hero-logo" src="/assets/logo-512.png" alt="Elvi's Team Tracker" width="140" height="140">
+  <div>
+  <h1>Add the bot to your Discord.</h1>
+  <p class="lede">Your EA NHL Pro Clubs scores, posted on their own. Player cards, head-to-head
+  records, availability and lineups come with it.</p>
+  <div class="cta-row">
+    <a class="btn btn-primary" href="https://discord.com/oauth2/authorize?client_id=1514985481040035870&amp;scope=bot+applications.commands&amp;permissions=314368">Add to your server</a>
+    <a class="btn" href="#setup">How to set it up</a>
+    <a class="btn" href="https://discord.gg/xJgUDyUhtP">Support server</a>
+  </div>
+  </div>
+</div></header>
+
+<main><div class="wrap">
+
+<section id="setup">
+  <h2>Set it up</h2>
+  <p class="sub">About a minute, right inside Discord, on a computer or a phone. You need <strong>Manage Server</strong>.</p>
+
+  <p><a href="https://discord.com/oauth2/authorize?client_id=1514985481040035870&amp;scope=bot+applications.commands&amp;permissions=314368">Add the bot</a> to your server, then hit <strong>⚙️ Basic Server Setup</strong>
+  on its welcome message. <code>/elvisetup</code> opens the same page any time.</p>
+
+  <ol class="shots">
+    <li>
+      <img src="img/setup.webp" width="640" height="1116" loading="lazy" alt="The setup page, asking what you want to do">
+      <strong>Add a club</strong>
+      <span>Your team first.</span>
+    </li>
+    <li>
+      <img src="img/club.webp" width="640" height="1116" loading="lazy" alt="Searching a club by the start of its name">
+      <strong>Find it</strong>
+      <span>Type the start of its name, as it is in the game.</span>
+    </li>
+    <li>
+      <img src="img/ready.webp" width="640" height="1116" loading="lazy" alt="The summary, with the club, its channel and which games get posted">
+      <strong>Pick its channel</strong>
+      <span>Choose which games get posted, and you’re done.</span>
+    </li>
+  </ol>
+
+  <p>Scores post themselves from then on. Add an affiliate or a rival the same way, and turn on
+  <strong>Challenges</strong> on the same page if you want them posted.</p>
+</section>
+
+<section id="availability">
+  <h2>Play in a league?</h2>
+  <p class="sub">Get your weekly availability and your lineups too. Same page, under <strong>Leagues</strong>. Once per team.</p>
+
+  <ol class="shots">
+    <li>
+      <img src="img/league.webp" width="640" height="1116" loading="lazy" alt="Picking the league the team plays in">
+      <strong>Pick your league</strong>
+      <span>The nights and times come with it. Not there? Create it.</span>
+    </li>
+    <li>
+      <img src="img/channels.webp" width="640" height="1116" loading="lazy" alt="Picking the availability, lineups and management channels">
+      <strong>Pick the channels</strong>
+      <span>Sign-ups, lineups, and one for your managers.</span>
+    </li>
+    <li>
+      <img src="img/roles.webp" width="640" height="1116" loading="lazy" alt="Picking the roles that run the team">
+      <strong>Pick who runs it</strong>
+      <span>These roles run the team without Manage Server.</span>
+    </li>
+  </ol>
+
+  <p>Last step, <strong>Post Management Panel</strong>: your managers open everything from that one
+  button.</p>
+</section>
+
+<section id="weeks">
+  <h2>Every week</h2>
+  <p class="sub">Two tabs, and the bot does the posting.</p>
+
+  <ol class="shots wide">
+    <li>
+      <img src="img/week.webp" width="640" height="1116" loading="lazy" alt="Week setup, with the nights and games of the week">
+      <strong>Start the week</strong>
+      <span>One tap posts a sign-up per night. Players answer In, Maybe or Out.</span>
+    </li>
+    <li>
+      <picture>
+        <source media="(max-width: 700px)" srcset="img/lineups-phone.webp" width="640" height="1116">
+        <img src="img/lineups.webp" width="1400" height="1512" loading="lazy" alt="The lineups, with a filled night and suggested players for the next one">
+      </picture>
+      <strong>Make the lineups</strong>
+      <span>See who’s in, tap a player then a spot, or drag them there. Publish, and the players get asked to confirm.</span>
+    </li>
+  </ol>
+</section>
+
+<section id="help">
+  <h2>Something’s off?</h2>
+  <details class="help"><summary>Games don’t show up</summary>
+    <p>A channel can block the bot even when the server allows it. Open <code>/elvisetup</code>: a
+    channel it can’t post in is marked, with what to change. It needs <strong>View Channel</strong>,
+    <strong>Send Messages</strong>, <strong>Embed Links</strong> and <strong>Attach Files</strong>.</p>
+  </details>
+  <details class="help"><summary>I don’t see <code>/elvisetup</code></summary>
+    <p>Discord hides it from anyone without <strong>Manage Server</strong>. Just added the bot? Press
+    Ctrl+R (Cmd+R on a Mac). Still nothing: look in Server Settings → Integrations → Elvi’s Team
+    Tracker, somebody may have restricted it.</p>
+  </details>
+  <p>Anything else, <a href="https://discord.gg/xJgUDyUhtP">ask in the support server</a>.</p>
+</section>
+
+<section>
+  <h2>What it does</h2>
+  <p class="sub">Free, no ads.</p>
+  <ul class="features">
+    <li><strong>Automatic box scores</strong><span>The final score, the three stars and every player’s line, in the channel you pick.</span></li>
+    <li><strong>Real scores</strong><span>A private game that lags out and gets replayed counts as one game. Games against the CPU never count.</span></li>
+    <li><strong>Player cards</strong><span><code>/trackme</code> once, then <code>/playercard</code>. On the web too, at <a href="/">ElviTeamTracker.com</a>.</span></li>
+    <li><strong>Head-to-head</strong><span><code>/versus</code> knows your record against any player or club.</span></li>
+    <li><strong>Leaderboards</strong><span><code>/leaderboard</code> for your server, or for any club the bot has seen.</span></li>
+    <li><strong>Availability and lineups</strong><span>Who’s in for which night, then the lineup, all inside Discord.</span></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Commands</h2>
+  <p class="sub">Anything marked admin needs <strong>Manage Server</strong>. You can narrow that further per role or per channel in Server Settings → Integrations.</p>
+
+  <h3>For your players — no permission needed</h3>
+  <table class="cmds">
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>/trackme</code></td><td>Links your Discord account to your in-game name. Do this once; it's what makes the rest work.</td></tr>
+      <tr><td><code>/playercard</code></td><td>Your hockey card — your season, on a card you can flip through.</td></tr>
+      <tr><td><code>/versus player</code></td><td>Your head-to-head record against one player.</td></tr>
+      <tr><td><code>/versus club</code></td><td>Your record against a whole club.</td></tr>
+      <tr><td><code>/versus nemesis</code></td><td>Your top tormentors, and the club that owns you.</td></tr>
+      <tr><td><code>/versus bff</code></td><td>The teammates you win the most with.</td></tr>
+      <tr><td><code>/versus together</code></td><td>Your record with one to three named teammates on the same bench.</td></tr>
+      <tr><td><code>/leaderboard server</code></td><td>Skater and goalie boards for this server's clubs, combined.</td></tr>
+      <tr><td><code>/leaderboard club</code></td><td>The same boards for any one club.</td></tr>
+      <tr><td><code>/trackmyclub</code></td><td>Watch your own club so your games count toward your card. Posts nowhere — it's just for your stats.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Setting up tracking — admin</h3>
+  <table class="cmds">
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>/elvisetup</code></td><td>The setup page: clubs, channels, leagues and managers. See <a href="#setup">Set it up</a>.</td></tr>
+      <tr><td><code>/trackprimaryclub</code></td><td>Your club, by command. Its games post in the channel you run this in.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <p>The bot reads EA's public NHL Pro Clubs match data on a schedule — the same records the EA
+  companion app shows. It stores the games your tracked clubs played, works out the real score
+  and a per-match rating for each player, and posts the result. Nothing is scraped from your
+  Discord, and the bot has no way to read your messages: it never requested the permission that
+  would let it.</p>
+
+  <h3>What it asks for, and why</h3>
+  <table class="cmds">
+    <thead><tr><th>Permission</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>View Channels</td><td>To see the channel you told it to post in.</td></tr>
+      <tr><td>Send Messages</td><td>To post the box scores and answer commands.</td></tr>
+      <tr><td>Embed Links</td><td>Box scores and cards are embeds.</td></tr>
+      <tr><td>Attach Files</td><td>Cards and some scoreboards are rendered as images.</td></tr>
+      <tr><td>Use External Emojis</td><td>Club logos and position icons live on the bot's own application.</td></tr>
+    </tbody>
+  </table>
+  <p>It does <strong>not</strong> ask for Read Message Content, Manage Messages, Kick, Ban, or
+  anything else that touches your members.</p>
+  <p>Granting these when you add the bot covers the server. It does not override a channel that
+  denies them — see <a href="#help">Something’s off?</a>.</p>
+
+  <h3>Where your data goes</h3>
+  <p>Onto one self-hosted server, and nowhere else. It isn't sold, shared or used for ads, and
+  there is no analytics or tracking anywhere — not on this site either. The
+  <a href="/privacy/">Privacy Policy</a> lists field by field what is stored and how to have it
+  removed.</p>
+</section>
+
+</div></main>
+
+<footer class="foot"><div class="wrap">
+  <p>Elvi's Team Tracker is an independent personal project. Not affiliated with, endorsed by, or
+  connected to Electronic Arts or Discord. EA SPORTS and NHL are trademarks of their respective
+  owners.</p>
+  <p><a href="/changelog/">What's new</a> · <a href="/terms/">Terms of Service</a> · <a href="/privacy/">Privacy Policy</a> · <a href="https://discord.gg/xJgUDyUhtP">Support</a></p>
+</div></footer>
+
+<script type="module">
+// The account button (sign in with Discord, the menu once signed in) --
+// the same as on the cards and the leaderboards.
+import { mountAuth } from '/leaderboards/auth.js?v=33';
+mountAuth();
+</script>
+</body>
+</html>

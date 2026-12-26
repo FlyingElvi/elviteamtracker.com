@@ -1,0 +1,21 @@
+/* The site's tokens (assets/site.css), dark only: Discord is dark, and does not
+   tell the page its theme, only the phone's own (elvis, Dec 25). An Activity cannot
+   load a stylesheet from outside its own folder, so they are repeated here, with what
+   both the setup (panel.css) and the Manage page (its own app.css) stand on. */
+:root {
+  --bg: #0b0f14; --bg-elev: #131a22; --bg-sunk: #0e141b; --line: #24303c;
+  --fg: #e6edf3; --fg-dim: #8b98a5; --accent: #4cc2ff; --accent-soft: rgba(76, 194, 255, .12);
+  --on-accent: #04121c; --ok: #2fd88a; --bad: #ef5350; --warn: #f0b849; --radius: 12px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select { font: inherit; }
+a { color: var(--accent); }
+
+/* The Manage page's frame, the way the site's /manage/ holds it. */
+#members .wrap { max-width: 1280px; margin: 0 auto; padding: env(safe-area-inset-top) 20px 0; }
+body.manage-page { font: 16px/1.68 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.members-wait { color: var(--fg-dim); padding: 48px 0; }
+.members-none { padding: 64px 0; }
+.members-none h1 { margin: 0 0 8px; }

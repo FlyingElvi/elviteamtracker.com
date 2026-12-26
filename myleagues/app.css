@@ -100,3 +100,7 @@ html.app .mlg .top{padding-top:10px}
 .mlg .top{padding-top:8px}
 .mlg .al a.alb{flex:none;font:inherit;font-size:13px;font-weight:700;padding:7px 12px;border-radius:8px;color:#0b1118;background:var(--o);border:1px solid var(--o);text-decoration:none}
 .mlg .nt .nday{font-size:21px;font-weight:800;letter-spacing:.04em;color:var(--tx);margin:0 0 14px;text-align:center}
+/* Earlier / Later, and a week at a time at both ends (elvis, Dec 26) */
+.mlg .mlnav button{display:flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 12px;white-space:nowrap}
+.mlg .mlnav svg{flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+@media (max-width:360px){.mlg .mlnav{gap:5px;padding-left:8px;padding-right:8px}.mlg .mlnav button{padding:0 8px;gap:5px}}

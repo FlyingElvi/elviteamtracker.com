@@ -9,9 +9,11 @@ async function get(aPath) {
   if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
   return r.json();
 }
+// one triangle is a step, two are a week: the same drawing
+const ico = (w, d) => `<svg viewBox="0 0 ${w} 16" width="${w}" height="16" aria-hidden="true"><path d="${d}"/></svg>`;
 root.innerHTML = `<div class="mlg"><div class="top"><h1>My leagues</h1><div class="chips" id="chips"></div><div class="rec" id="rec"></div></div>
   <div class="scroller" id="sc"><div id="track"><div class="stage"><div class="deck" id="deck"></div></div></div></div>
-  <div class="mlnav"><button id="prev">&#9664; Earlier</button><button id="today">Today</button><button id="next">Later &#9654;</button></div>
+  <div class="mlnav"><button id="prevw" class="wk" title="Previous week" aria-label="Previous week">${ico(22, 'M11 2v12L2 8zM20 2v12l-9-6z')}</button><button id="prev">${ico(13, 'M11 2v12L2 8z')}Earlier</button><button id="today">Today</button><button id="next">Later${ico(13, 'M2 2v12l9-6z')}</button><button id="nextw" class="wk" title="Next week" aria-label="Next week">${ico(22, 'M2 2v12l9-6zM11 2v12l9-6z')}</button></div>
   <div class="posl" id="pos"></div><div class="toast" id="mltoast"></div></div>`;
 async function post(aPath, aBody) {
   const r = await fetch(`${API}${aPath}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-ETT': '1' }, body: JSON.stringify(aBody) });
@@ -135,7 +137,7 @@ function gameCard(g, box) {
   const pct = g.sf && g.sa ? Math.round(100 * g.sf / (g.sf + g.sa)) : 50;
   const oppName = (box?.clubs || []).find((c) => c.clubId !== D.club)?.name || g.opp;
   return `<div class="in"><div class="strip"><span><b>${g.dow.toUpperCase()} ${g.mon.toUpperCase()} ${g.day}</b> &middot; ${esc(g.time)}</span><span>${g.me ? `<span class="you">YOU &middot; ${esc(POS[g.me] || g.me)}</span>` : ''}WEEK ${g.week ?? '?'} &middot; G${g.gameNo ?? ''}</span></div>
-    <div class="mu"><div class="tm">${crest(logoOf(box, true), D.clubName)}${esc(D.clubName)}</div>
+    <div class="mu"><div class="tm">${crest(logoOf(box, true) || D.logo || null, D.clubName)}${esc(D.clubName)}</div>
       <div class="sc"><span class="${g.gf > g.ga ? '' : 'lo'}">${g.gf}</span><span class="fl">${g.ot ? 'FINAL/OT' : 'FINAL'}</span><span class="${g.gf > g.ga ? 'lo' : ''}">${g.ga}</span></div>
       <div class="tm">${crest(logoOf(box, false), oppName)}${esc(oppName)}</div></div>
     <div class="sog"><span>SOG ${g.sf ?? '-'}</span><span>${g.res === 'W' ? 'WIN' : g.res === 'OTL' ? 'OT LOSS' : 'LOSS'}</span><span>SOG ${g.sa ?? '-'}</span></div>
@@ -299,10 +301,12 @@ function showCard(e, i) {
   if (e._fit) { e._fit = false; fitSheets(e); }
 }
 function hideCard(e) { if (e._on) { e.style.display = 'none'; e._on = false; } }
-// only the cards around the active one (a season is 60 games: never all of them)
+// only the cards around the active one (a season is 60 games: never all of them), that one first; the cards
+// a jump only went past are not asked for any more
 function queueBoxes() {
   const c = cur();
-  for (let i = Math.max(0, c - 2); i <= Math.min(items.length - 1, c + 3); i++) {
+  BOXQ.length = 0;
+  for (const i of [c, c + 1, c - 1, c + 2, c - 2, c + 3]) {
     if (items[i] && items[i].kind === 'game' && !items[i].g.forfeit) wantBox(items[i].g.matchId);
   }
 }
@@ -420,8 +424,38 @@ function go(i) { $('sc').scrollTo({ top: (items.length - 1 - Math.max(0, Math.mi
 const cur = () => Math.round(items.length - 1 - $('sc').scrollTop / STEP());
 const itemDate = (it) => (it.kind === 'game' ? it.g.night : it.kind === 'div' ? it.n.night : it.kind === 'night' ? it.u.night : it.kind === 'calnight' ? it.n.night : it.kind === 'cal' ? it.c.night : null);
 const todayIso = () => new URLSearchParams(location.search).get('today') || new Date().toLocaleDateString('en-CA');
-function todayIdx() { const t = todayIso(); const i = items.findIndex((it) => { const d = itemDate(it); return d && d >= t; }); return i < 0 ? items.length - 1 : i; }
-$('today').onclick = () => go(todayIdx());
+// today's night, else the next one; when it is all behind us, the last night (elvis, Dec 26)
+function todayIdx() {
+  const t = todayIso(), days = items.map(itemDate), last = days.filter(Boolean).pop();
+  return Math.max(0, days.findIndex((d) => d && (d >= t || d === last)));
+}
+// The weeks (elvis, Dec 26): a season is long to go through night by night. A game without a week number
+// goes by its calendar week. Back goes to the start of the week we are in first, then to the one before.
+function weekStarts() {
+  const at = []; let was = null;
+  items.forEach((it, i) => {
+    const o = it.n || it.u, d = itemDate(it);
+    if (!o || !d) return;
+    const day = new Date(`${d}T12:00:00Z`);
+    day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7);
+    const key = /\d/.test(o.wkText || '') ? o.wkText : day.toISOString().slice(0, 10);
+    if (key !== was) at.push(i);
+    was = key;
+  });
+  return at;
+}
+// Clicks add up while the deck is still moving: they count from where it is going, not from where it is.
+let aim = null, aimIdle;
+$('sc').addEventListener('scroll', () => { if (aim == null) return; clearTimeout(aimIdle); aimIdle = setTimeout(() => { aim = null; }, 160); });
+for (const type of ['pointerdown', 'wheel']) $('sc').addEventListener(type, () => { aim = null; }, { passive: true });
+function jump(aNext) {
+  aim = Math.max(0, Math.min(items.length - 1, aNext(aim ?? cur())));
+  clearTimeout(aimIdle); aimIdle = setTimeout(() => { aim = null; }, 400);
+  go(aim);
+}
+$('today').onclick = () => jump(todayIdx);
+$('nextw').onclick = () => jump((from) => weekStarts().find((i) => i > from) ?? items.length - 1);
+$('prevw').onclick = () => jump((from) => weekStarts().filter((i) => i < from).pop() ?? 0);
 function syncNight(card, u) {
   card.querySelectorAll('.av button').forEach((x) => { x.classList.toggle('on', x.dataset.c ? isOnC(u, x.dataset.c) : isOn(u, x.dataset.a)); if (x.dataset.a) x.innerHTML = avLabel(u, x.dataset.a); });
   card.querySelectorAll('.hrs button').forEach((x, i) => x.classList.toggle('off', u.hours[i].out));
@@ -493,7 +527,7 @@ $('sc').addEventListener('wheel', (e) => {
   wheelLock = now + 220;
   go(wheelTarget);
 }, { passive: false });
-$('prev').onclick = () => go(cur() - 1); $('next').onclick = () => go(cur() + 1);
+$('prev').onclick = () => jump((from) => from - 1); $('next').onclick = () => jump((from) => from + 1);
 addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { go(cur() + 1); e.preventDefault(); } if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { go(cur() - 1); e.preventDefault(); } });
 // A resize no longer rebuilds the deck (every card, every box score measured: seconds on a phone, and the phone
 // fires resizes for its bars and keyboard). A new width redraws the cards as they come in (fitSheets drops
@@ -583,7 +617,6 @@ async function pick(sid, front, focusNight) {
   if (my !== picks) return;
   deck.classList.remove('busy');
   D = next;
-  $('today').style.display = D.active ? '' : 'none';
   renderPicker(); document.querySelector('.chip.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); build();
   const sc = $('sc'); sc.style.scrollSnapType = 'none';
   const at = focusNight ? items.findIndex((it) => it.kind === 'night' && it.u.nightId === focusNight) : -1;
@@ -604,7 +637,7 @@ document.addEventListener('click', (e) => {
 const wantNight = new URLSearchParams(location.search).get('night');
 get('/me/leagues' + (wantNight && /^\d{1,12}$/.test(wantNight) ? `?night=${wantNight}` : '')).then((ix) => {
   IDX = ix;
-  if (!IDX.seasons.length) { $('rec').textContent = 'No league games yet this era.'; $('today').style.display = 'none'; return; }
+  if (!IDX.seasons.length) { $('rec').textContent = 'No league games yet this era.'; document.querySelector('.mlnav').style.display = 'none'; return; }
   // a load lands on the front page of the deck (elvis, Nov 21); a notification's link lands on its night
   return ix.focus ? pick(ix.focus, true, ix.focusNight) : pick(IDX.seasons[0].seasonId, true);
 }).catch(() => { $('rec').textContent = 'Could not load your leagues. Try again in a minute.'; });

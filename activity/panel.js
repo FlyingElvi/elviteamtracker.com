@@ -512,7 +512,7 @@
       var whose = el('div', {});
       function fill() {
         var rival = draft.kind === 'scout';
-        whose.replaceChildren.apply(whose, rival && others.length > 1 ? [radios('scoutOf', 'A rival of which team?',
+        whose.replaceChildren.apply(whose, rival && others.length ? [radios('scoutOf', 'A rival of which team?',
           others.map(function (t) { return { id: t.clubId, title: t.name }; }), draft.scoutOf,
           function (id) { draft.scoutOf = id; fill(); })] : []);
         var leaves = now.kind === 'primary' && draft.kind !== 'primary' ? losing(club) : {};

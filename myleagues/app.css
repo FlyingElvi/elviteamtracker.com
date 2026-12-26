@@ -58,6 +58,7 @@ html.app .mlg .top{padding-top:10px}
 .mlg .nm{font-size:13px}.mlg .hrs button,.mlg .hrs i{font-size:13px}
 .mlg .lu{font-size:13px}.mlg .av button{font-size:13px}
 .mlg .lt b{font-size:14px}.mlg .tab{font-size:12px}
+.mlg #track{transition:opacity .15s}.mlg #track.busy{opacity:.35;pointer-events:none}
 .mlg .rec{font-size:13px}.mlg .alt{font-size:12px}.mlg .posl{font-size:13px}
 /* the pile at the bottom is shorter (elvis, Nov 21): two or three strips are enough */
 /* every inner scroll line is the teal line, like the league pills' */

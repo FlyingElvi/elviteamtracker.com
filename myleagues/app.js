@@ -125,7 +125,7 @@ function forfeitCard(g) {
   return `<div class="in"><div class="strip"><span><b>${g.dow.toUpperCase()} ${g.mon.toUpperCase()} ${g.day}</b>${g.time ? ` &middot; ${esc(g.time)}` : ''}</span><span>WEEK ${g.week ?? '?'} &middot; G${g.gameNo ?? ''}</span></div>
     <div class="mu"><div class="tm">${crest(D.logo || null, D.clubName)}${esc(D.clubName)}</div>
       <div class="sc"><span></span><span class="fl">FORFEIT</span><span></span></div>
-      <div class="tm">${crest(g.logo || null, g.opp)}${esc(g.opp)}</div></div>
+      <div class="tm">${crest((D.logos || {})[g.oppId] || g.logo || null, g.opp)}${esc(g.opp)}</div></div>
     <div class="sog"><span></span><span>${g.res === 'W' ? 'WIN' : 'LOSS'} BY FORFEIT</span><span></span></div>
     <div class="stars"><div class="d2" style="text-align:center;padding:24px 8px">${esc(who)}${g.forfeitReason ? ` &middot; ${esc(g.forfeitReason)}` : ''}</div></div></div>`;
 }
@@ -553,10 +553,36 @@ document.addEventListener('click', (e) => {
   const f = e.target.closest('.chip[data-fam]'); if (!f) return;
   famOpen = famOpen === f.dataset.fam ? null : f.dataset.fam; renderPicker();
 });
+// The tab answers the click at once and the deck dims until its season is there. Several clicks: the last
+// one wins, whatever order the answers come back in. A season that would not load gives the tab back.
+// A league seen in the last five minutes comes back at once: his answers are already in what we kept.
+let picks = 0;
+const KEPT = new Map(), KEEP_MS = 5 * 60 * 1000;
+async function season(sid) {
+  const k = KEPT.get(sid);
+  if (k && Date.now() - k.at < KEEP_MS) return k.data;
+  const data = await get(`/me/league?season=${sid}`);
+  KEPT.set(sid, { at: Date.now(), data });
+  return data;
+}
 async function pick(sid, front, focusNight) {
+  const my = ++picks, deck = $('track');
+  const was = D ? D.season : null;
   curSeason = sid;
   BOXQ.length = 0;
-  D = await get(`/me/league?season=${sid}`);
+  renderPicker();
+  deck.classList.add('busy');
+  let next;
+  try { next = await season(sid); } catch (e) {
+    if (my !== picks) return;
+    deck.classList.remove('busy');
+    if (was == null) throw e;
+    curSeason = was; renderPicker(); toast('Could not load that league. Try again.');
+    return;
+  }
+  if (my !== picks) return;
+  deck.classList.remove('busy');
+  D = next;
   $('today').style.display = D.active ? '' : 'none';
   renderPicker(); document.querySelector('.chip.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); build();
   const sc = $('sc'); sc.style.scrollSnapType = 'none';

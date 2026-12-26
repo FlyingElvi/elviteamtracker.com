@@ -231,8 +231,9 @@
           function () { go({ name: 'which', text: '', found: null, note: '' }); }, { look: 'main' }),
         data.clubs.length > 0 && el('section', {}, el('h2', {}, 'Your current clubs'),
           clubGroup('Teams', 'primary'), clubGroup('Affiliates', 'affiliate'), clubGroup('Rivals', 'scout')),
+        leagueScreens.homeSection(),
         el('section', {}, el('h2', {}, 'Community posts'), el('ul.clubs', {}, data.posts.map(postRow))),
-        leagueScreens.homeSection(), lobbyScreens.homeSection());
+        lobbyScreens.homeSection());
     }
 
     // ----------------------------------------------------- picking a channel
@@ -436,7 +437,7 @@
         return el('label.radio' + (o.off ? '.off' : ''), {},
           el('input', { type: 'radio', name: name, value: o.id, checked: value === o.id, disabled: !!o.off,
             onchange: function () { onpick(o.id); } }),
-          el('span', {}, el('strong', {}, o.title), el('small', {}, o.off || o.text)));
+          el('span', {}, el('strong', {}, o.title), (o.off || o.text) && el('small', {}, o.off || o.text)));
       }));
     }
     function gamesPicker(it, changed) {
@@ -478,7 +479,8 @@
 
     // ------------------------------------------------ edit, remove, fix, on
 
-    function draftOf(club) { return { channelId: club.channelId, kind: club.kind, games: GAMES_OF[club.games] }; }
+    function draftOf(club) { return { channelId: club.channelId, kind: club.kind, games: GAMES_OF[club.games],
+      scoutOf: club.scoutGroup }; }
 
     // A team takes its league life along when it goes: all of it is said first.
     function losing(club) {
@@ -498,32 +500,44 @@
         el('ul', {}, lost.map(function (line) { return el('li', {}, line); }))) };
     }
 
-    // Everything about a tracked club on one screen; a rival stays a rival.
+    // Everything about a tracked club on one screen. A rival is always one of a team here.
     function editScreen(state) {
       var club = clubOf(state);
       if (!club) return gone();
       var draft = state.draft;
       var now = draftOf(club);
       var c = channel(draft.channelId);
+      var others = teams().filter(function (t) { return t.clubId !== club.clubId; });
       var end = el('div', {});
+      var whose = el('div', {});
       function fill() {
+        var rival = draft.kind === 'scout';
+        whose.replaceChildren.apply(whose, rival && others.length > 1 ? [radios('scoutOf', 'A rival of which team?',
+          others.map(function (t) { return { id: t.clubId, title: t.name }; }), draft.scoutOf,
+          function (id) { draft.scoutOf = id; fill(); })] : []);
         var leaves = now.kind === 'primary' && draft.kind !== 'primary' ? losing(club) : {};
-        var same = Object.keys(now).every(function (key) { return now[key] === draft[key]; });
+        var same = Object.keys(now).every(function (key) { return now[key] === draft[key] || (key === 'scoutOf' && !rival); });
         end.replaceChildren.apply(end, [leaves.season && el('p.lead', {}, club.name + ' is playing ' + leaves.season + '.'),
           leaves.box, button(busy ? 'Saving…' : leaves.season ? 'End the season and save' : 'Save', 'go.big', function () {
             run('edit', { clubId: club.clubId, platform: club.platform, channelId: draft.channelId, kind: draft.kind,
-              games: draft.games, endSeason: !!leaves.season }, function () { home(club.name + ' is updated.'); });
-          }, same || draft.channelId == null)].filter(Boolean));
+              games: draft.games, scoutOf: rival ? draft.scoutOf : null, endSeason: !!leaves.season },
+              function () { home(club.name + ' is updated.'); });
+          }, same || draft.channelId == null || (rival && draft.scoutOf == null))].filter(Boolean));
       }
       fill();
       return screen('Edit ' + club.name, 'It counts from the next game. What is already posted stays where it is.',
         choice('Channel', null, function () { go({ name: 'editChannel', club: state.club, draft: draft, filter: '' }); },
           { extra: draft.channelId === club.channelId || !c ? where(club)
             : where({ channelId: c.id, channel: c.name, category: c.category, check: c.check }) }),
-        club.kind !== 'scout' && radios('kind', 'What is it to this server?', KINDS.slice(0, 2).map(function (k) {
-          return { id: k.id, title: k.title, text: k.text, off: k.id === 'affiliate' && club.kind === 'primary'
-            && teams().length < 2 && 'It is your only team, and an affiliate needs one.' };
-        }), draft.kind, function (kind) { draft.kind = kind; fill(); }),
+        radios('kind', 'What is it to this server?', KINDS.map(function (k) {
+          return { id: k.id, title: k.title, text: k.text, off: k.id !== 'primary' && k.id !== club.kind && !others.length
+            && (club.kind === 'primary' ? 'It is your only team, and ' + (k.id === 'scout' ? 'a rival' : 'an affiliate')
+              + ' needs one.' : 'Add one of your own teams first.') };
+        }), draft.kind, function (kind) {
+          draft.kind = kind;
+          draft.scoutOf = kind !== 'scout' ? now.scoutOf : now.scoutOf || (others.length === 1 ? others[0].clubId : null);
+          fill();
+        }), whose,
         gamesPicker(draft, fill), end);
     }
 

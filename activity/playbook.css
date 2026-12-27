@@ -18,6 +18,11 @@ button:disabled{opacity:.35;cursor:default}
 button.primary{background:var(--acc);border-color:var(--acc);color:#1b1200;font-weight:700}
 .chip{min-width:36px}
 .chip.on{background:#27405c;border-color:#5b8fd0;font-weight:700}
+/* a pause and a rewind are steps of their own kind: no number, the app's orange */
+.chip.pause,.chip.rewind{color:var(--acc);font-size:11px}
+.chip.rewind{letter-spacing:-1px}
+.stepopts{justify-content:center}
+.stepopts[hidden],.stepopts [hidden]{display:none}
 #note{width:100%;max-width:640px}
 .hint{color:var(--mute);font-size:13px;text-align:center;min-height:18px}
 .panel{display:flex;flex-direction:column;gap:12px}

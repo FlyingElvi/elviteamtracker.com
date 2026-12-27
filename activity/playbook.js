@@ -21,8 +21,18 @@ document.body.insertAdjacentHTML('afterbegin', `<div class="app">
       <button id="btnPlay" class="primary">&#9654; Play</button>
       <div id="chips" class="chips"></div>
       <button id="btnAddStep">+ Step</button>
+      <button id="btnAddPause" title="The picture holds for a few seconds, with a note in big on the screen">+ Pause</button>
+      <button id="btnAddRewind" title="The play runs backwards to an earlier step; the steps you add after it show another way it can go">+ Rewind</button>
       <button id="btnDelStep">Delete step</button>
       <button id="btnUndo" title="Ctrl+Z">Undo</button>
+    </div>
+    <div id="stepOpts" class="row stepopts" hidden>
+      <span id="optLabel" class="mute"></span>
+      <select id="pauseSecs" hidden>
+        <option value="2">2 seconds</option><option value="3">3 seconds</option><option value="4">4 seconds</option>
+        <option value="5">5 seconds</option><option value="6">6 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option>
+      </select>
+      <select id="rewTo" hidden></select>
     </div>
     <input type="text" id="note" maxlength="300" placeholder="Note for this step (shown under the rink and in the video)">
     <div id="hint" class="hint"></div>
@@ -202,12 +212,42 @@ const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t 
 const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 const clampPt = p => ({ x: Math.max(1.5, Math.min(RINK_W - 1.5, p.x)), y: Math.max(1.5, Math.min(RINK_H - 1.5, p.y)) });
 
+// A step is one of three things (Dec 27). The usual one holds moves. A PAUSE
+// ({pause: seconds}) holds the picture, its note in big on the screen. A REWIND
+// ({rewind: k}) runs the play backwards to the end of step k (0 = the setup),
+// and the steps after it start again from there: another way the same play
+// can go. Neither has moves of its own.
+const isPause = s => !!s && s.pause != null, isRewind = s => !!s && s.rewind != null;
+const special = k => isPause(play.steps[k]) || isRewind(play.steps[k]);
+const pauseSecs = s => Math.max(0.5, Math.min(15, +s.pause || 3));
+// The steps, in order, that make the picture at the end of step k: after a
+// rewind to step 1, steps 2 and 3 no longer count. A rewind that names a step
+// its own take does not have goes back to the nearest one before it.
+function chainOf(k) {
+  let c = [0];
+  for (let j = 1; j <= k && j < play.steps.length; j++) {
+    const s = play.steps[j];
+    if (isRewind(s)) { let i = c.length - 1; while (i > 0 && c[i] > s.rewind) i--; c = c.slice(0, i + 1); }
+    else if (!isPause(s)) c.push(j);
+  }
+  return c;
+}
+// A take (see buildShow) is one straight run of steps: only the play as it is
+// edited can branch.
+const branchy = () => !play.lin && play.steps.some(isRewind);
+// Steps are numbered for the people who read them: a pause and a rewind have no number.
+function stepNo(k) { let n = 0; for (let j = 1; j <= k && j < play.steps.length; j++) if (!special(j)) n++; return n; }
+function rewName(k) { const c = chainOf(k), t = c[c.length - 1]; return t ? 'step ' + stepNo(t) : 'the start'; }
 function pos(id, k) {
-  for (let j = Math.min(k, play.steps.length - 1); j >= 0; j--) { const m = play.steps[j].moves[id]; if (m) return m; }
+  k = Math.min(k, play.steps.length - 1);
+  if (branchy()) { const c = chainOf(k); for (let i = c.length - 1; i >= 0; i--) { const m = play.steps[c[i]].moves[id]; if (m) return m; } return null; }
+  for (let j = k; j >= 0; j--) { const m = play.steps[j].moves[id]; if (m) return m; }
   return null;
 }
 function puckState(k) {
-  for (let j = Math.min(k, play.steps.length - 1); j >= 0; j--) { const p = play.steps[j].puck; if (p) return p; }
+  k = Math.min(k, play.steps.length - 1);
+  if (branchy()) { const c = chainOf(k); for (let i = c.length - 1; i >= 0; i--) { const p = play.steps[c[i]].puck; if (p) return p; } return null; }
+  for (let j = k; j >= 0; j--) { const p = play.steps[j].puck; if (p) return p; }
   return null;
 }
 // The path a player skates in step k: quadratic curve through a handle h.
@@ -236,8 +276,10 @@ function isGoalie(id) {
 }
 function facing(id, k) {
   if (isGoalie(id)) return 1;   // a goalie is drawn square to the play, he never turns around
-  for (let j = Math.min(k, play.steps.length - 1); j >= 1; j--) {
-    const m = play.steps[j].moves[id];
+  k = Math.min(k, play.steps.length - 1);
+  const c = branchy() ? chainOf(k) : null;
+  for (let i = c ? c.length - 1 : k; i >= 1; i--) {
+    const j = c ? c[i] : i, m = play.steps[j].moves[id];
     if (m) { const p0 = pos(id, j - 1); if (p0 && Math.abs(m.x - p0.x) > 1.5) return m.x > p0.x ? 1 : -1; }
   }
   const p = pos(id, 0);
@@ -307,9 +349,11 @@ function inNet(p) { const n = netGeo(); return Math.abs(p.x - n.gx) < 3.5 && (p.
 function onNet(p) { const n = netGeo(), d = (p.y - n.gy) * n.out; return Math.abs(p.x - n.gx) < 4.5 && d > -4.5 && d < 6.5; }
 // During playback the play does not change: what a step's puck does is worked
 // out once (it is asked for many times per frame).
+// What is worked out once lives on the take being played.
+const memo = () => anim && play.lin ? play.memo : null;
 function puckMove(k) {
-  if (!anim) return puckMove0(k);
-  const c = anim.pm || (anim.pm = {});
+  const m = memo(); if (!m) return puckMove0(k);
+  const c = m.pm || (m.pm = {});
   return k in c ? c[k] : (c[k] = puckMove0(k));
 }
 // r = when it leaves the blade, u = when it gets there (both in step time, 0..1).
@@ -516,18 +560,26 @@ function drawSelection(k) {
   }
   ctx.restore();
 }
+// What the strip says about step k of the play.
+function stripFor(k) {
+  const s = play.steps[k];
+  if (k === 0) return { label: 'Setup', note: s.note || '' };
+  if (isPause(s)) return { label: 'Pause', note: s.note || '' };
+  if (isRewind(s)) return { label: 'Rewind', note: s.note || 'Back to ' + rewName(k) };
+  return { label: 'Step ' + stepNo(k) + ' / ' + stepNo(play.steps.length - 1), note: s.note || '' };
+}
 function drawStrip(o) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const y = H - STRIP, n = play.steps.length - 1, font = 'px system-ui, "Segoe UI", sans-serif';
+  const y = H - STRIP, st = o.strip || stripFor(o.k), font = 'px system-ui, "Segoe UI", sans-serif';
   ctx.fillStyle = '#111a24'; ctx.fillRect(0, y, W, STRIP);
   if (o.progress != null) { ctx.fillStyle = '#ff9f1c'; ctx.fillRect(0, y, W * o.progress, 4); }
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left'; ctx.fillStyle = '#e6edf3'; ctx.font = '700 26' + font;
   ctx.fillText(play.name || '', M, y + 32, W - 2 * M - 200);
   ctx.fillStyle = '#9fb0c3'; ctx.font = '21' + font;
-  ctx.fillText(play.steps[o.k].note || '', M, y + 59, W - 2 * M - 220);
+  ctx.fillText(st.note, M, y + 59, W - 2 * M - 220);
   ctx.textAlign = 'right'; ctx.fillStyle = '#ff9f1c'; ctx.font = '600 22' + font;
-  ctx.fillText(o.k === 0 ? 'Setup' : 'Step ' + o.k + ' / ' + n, W - M, y + 32);
+  ctx.fillText(st.label, W - M, y + 32);
   ctx.fillStyle = '#5f7186'; ctx.font = '600 15' + font;
   ctx.fillText(play.zone === 'off' ? 'OFFENSIVE ZONE' : 'DEFENSIVE ZONE', W - M, y + 58);
 }
@@ -602,13 +654,13 @@ function goalieShift(home, s) {
 // The shots at the net of the play, with their times in seconds: tr = off the
 // blade, ta = at the net.
 function netShots() {
-  if (anim && anim.shots) return anim.shots;
+  const m = memo(); if (m && m.shots) return m.shots;
   const out = [];
   for (let k = 1; k < play.steps.length; k++) {
     const pm = puckMove(k);
     if (pm && pm.kind === 'shot' && pm.net) out.push({ k, pm, tr: stepStart(k) + pm.r * play.speed, ta: stepStart(k) + pm.u * play.speed });
   }
-  if (anim) anim.shots = out;
+  if (m) m.shots = out;
   return out;
 }
 // How far down a goalie is at time tau: 0 = in his stance, 1 = in the
@@ -719,10 +771,10 @@ const WALL_H = 3.8, FIG_SKIN = '#f0c9a4';
 // to the blue line or the lowest player. D zone: always our end boards, and as
 // far up ice as the highest player.
 function frameCamera() {
+  // Every take of a play is shot from the same spot: the frame is the whole play's.
+  const all = (play.whole || play).steps;
   let lo = RINK_H, hi = 0;
-  for (const tok of play.tokens) for (let k = 0; k < play.steps.length; k++) {
-    const p = pos(tok.id, k); if (p) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); }
-  }
+  for (const s of all) for (const id in s.moves) { const p = s.moves[id]; lo = Math.min(lo, p.y); hi = Math.max(hi, p.y); }
   if (lo > hi) { lo = 0; hi = RINK_H; }
   const off = play.zone === 'off';
   const far = off ? 0 : Math.max(0, Math.min(22, lo - 6));
@@ -737,9 +789,9 @@ function frameCamera() {
   let F = (y1 - y0) / (top.a - bot.a);
   const keep = (x, y, pad) => { F = Math.min(F, (W / 2 - 16) * ratio(y, 0).zc / (Math.abs(x - CAM.x) + pad)); };
   if (play.tokens.length) {
-    for (let k = 0; k < play.steps.length; k++) {
-      for (const tok of play.tokens) { const p = pos(tok.id, k); if (p) keep(p.x, p.y, 7); }
-      const pk = play.steps[k].puck; if (pk && !pk.c) keep(pk.x, pk.y, 4);
+    for (const s of all) {
+      for (const id in s.moves) keep(s.moves[id].x, s.moves[id].y, 7);
+      const pk = s.puck; if (pk && !pk.c) keep(pk.x, pk.y, 4);
     }
   } else {
     if (off) keep(0, near, 0);
@@ -1095,8 +1147,8 @@ function standsAt(tok, tau, auto) {
   return clampPt({ x: p.x + au.x, y: p.y + au.y });
 }
 function drawSkateMarks(tau, auto) {
-  if (!anim) return;
-  const c = anim.cuts && anim.cuts.auto === auto ? anim.cuts : (anim.cuts = { auto, pts: {} });
+  const mm = memo(); if (!mm) return;
+  const c = mm.cuts && mm.cuts.auto === auto ? mm.cuts : (mm.cuts = { auto, pts: {} });
   const n = Math.floor(tau / CUT_DT);
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const tok of play.tokens) {
@@ -1233,7 +1285,44 @@ function render(o) {
   }
   drawStrip(o);
 }
-function draw() { if (!anim) render({ k: cur, editor: true }); }
+// A pause's note, in big over the picture (screen pixels, any view).
+function drawCaption(text, alpha) {
+  text = (text || '').trim(); if (!text || alpha <= 0) return;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Math.min(1, alpha);
+  const px = view === 'table' ? 38 : 46, pad = px * 0.65, lh = px * 1.25, maxW = W - 2 * M - 2 * pad - 80;
+  ctx.font = '700 ' + px + 'px system-ui, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const lines = []; let line = '';
+  for (const w of text.split(/\s+/)) {
+    const t = line ? line + ' ' + w : w;
+    if (line && ctx.measureText(t).width > maxW) { lines.push(line); line = w; } else line = t;
+  }
+  lines.push(line);
+  const bw = Math.min(W - 2 * M, Math.max(...lines.map(l => ctx.measureText(l).width)) + 2 * pad), bh = lines.length * lh + pad * 1.3;
+  const x = (W - bw) / 2, y = view === 'table' ? H - STRIP - 26 - bh : (H - STRIP) * 0.6 - bh / 2, r = 14;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + bw, y, x + bw, y + bh, r); ctx.arcTo(x + bw, y + bh, x, y + bh, r);
+  ctx.arcTo(x, y + bh, x, y, r); ctx.arcTo(x, y, x + bw, y, r); ctx.closePath();
+  ctx.fillStyle = 'rgba(9,14,21,.86)'; ctx.fill(); ctx.strokeStyle = '#ff9f1c'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#fff';
+  lines.forEach((l, i) => ctx.fillText(l, W / 2, y + pad * 0.65 + lh * (i + 0.5), bw - pad));
+  ctx.restore();
+}
+// The mark of a tape running backwards, top left.
+function drawRewindMark(T) {
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const px = view === 'table' ? 28 : 36;
+  ctx.font = '800 ' + px + 'px system-ui, "Segoe UI", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const text = '\u25C0\u25C0 REWIND', w = ctx.measureText(text).width + px * 1.2, h = px * 1.7, x = M, y = M;
+  ctx.fillStyle = 'rgba(9,14,21,.8)'; ctx.fillRect(x, y, w, h);
+  ctx.globalAlpha = 0.6 + 0.4 * Math.cos(T * 11);
+  ctx.fillStyle = '#fff'; ctx.fillText(text, x + px * 0.6, y + h / 2 + 1);
+  ctx.restore();
+}
+function draw() {
+  if (anim) return;
+  render({ k: cur, editor: true });
+  if (isPause(play.steps[cur])) drawCaption(play.steps[cur].note, 1);   // as the playback will show it
+}
 
 // ---------------------------------------------------------------- playback
 function totalTime() { return LEAD + (play.steps.length - 1) * (play.speed + GAP) + TAIL; }
@@ -1244,26 +1333,106 @@ function frameAt(tau) {
   if (i >= n) return { k: n, t: 1 };
   return { k: i + 1, t: Math.min(1, (x - i * (d + GAP)) / d) };
 }
-function paint(tau) {
-  const f = frameAt(tau);
-  if (f.k !== anim.k) { anim.k = f.k; document.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', i === f.k)); }
-  render({ k: f.k, t: f.t, tau, progress: Math.min(1, tau / totalTime()) });
+// What gets played is a SHOW: the play cut into takes. A take is one straight
+// run of steps, played with the clock above (tau): everything that depends on
+// the time (camera, auto players, goalie, skate marks) only ever sees a plain
+// play. A play with no rewind is one take. A rewind ends a take: the same take
+// runs backwards, fast, to the step it names, and the next take (the steps up
+// to that one, then the ones after the rewind) picks up there. A pause holds
+// the clock. The show has its own clock, T, in seconds from its first frame.
+const REW_RATE = 3, REW_MIN = 0.9, REW_MAX = 3.2;   // a rewind goes 3x as fast, within these seconds
+const REW_BEAT = 0.5;                               // seconds a take stands still before it rewinds, and after
+const MIX = 0.35;                                   // seconds the last rewound frame dissolves into the new take
+const CAP_FADE = 0.25;                              // seconds a pause's note takes to come and to go
+function makeTake(chain) {
+  return { name: play.name, zone: play.zone, speed: play.speed, tokens: play.tokens, steps: chain.map(i => play.steps[i]),
+    lin: true, map: chain, whole: play, memo: {} };
+}
+function buildShow() {
+  const takes = []; let tk = { chain: [0], start: 0, marks: [] };
+  for (let j = 1; j < play.steps.length; j++) {
+    const s = play.steps[j];
+    if (isRewind(s)) {
+      let i = tk.chain.length - 1; while (i > 0 && tk.chain[i] > s.rewind) i--;
+      tk.end = { step: j, to: i }; takes.push(tk);
+      tk = { chain: tk.chain.slice(0, i + 1), start: i, marks: [], cut: true };
+    } else if (isPause(s)) tk.marks.push({ at: tk.chain.length - 1, step: j });
+    else tk.chain.push(j);
+  }
+  takes.push(tk);
+  const segs = [], d = play.speed, still = i => i < 1 ? 0 : LEAD + (i - 1) * (d + GAP) + d;
+  const add = sg => { if (sg.dur > 0) segs.push(sg); };
+  for (const t of takes) {
+    const take = makeTake(t.chain), m = t.chain.length - 1;
+    let a = still(t.start), first = segs.length;
+    // Picked up in the middle of the play: a beat on the picture before it goes on (from the start, the lead-in is that beat).
+    if (t.cut && t.start > 0) add({ take, a, b: a, dur: REW_BEAT });
+    for (const mk of t.marks) {
+      const b = Math.max(a, still(mk.at));
+      add({ take, a, b, dur: b - a });
+      add({ take, a: b, b, dur: pauseSecs(play.steps[mk.step]), hold: mk.step });
+      a = b;
+    }
+    if (t.end) {
+      const b = Math.max(a, still(m) + REW_BEAT), back = still(t.end.to);
+      add({ take, a, b, dur: b - a });
+      add({ take, a: b, b: back, dur: Math.max(REW_MIN, Math.min(REW_MAX, (b - back) / REW_RATE)), rew: t.end.step });
+    } else {
+      const b = Math.max(a, LEAD + m * (d + GAP) + TAIL);
+      add({ take, a, b, dur: b - a });
+    }
+    if (t.cut && segs[first]) segs[first].cut = true;
+  }
+  let T = 0;
+  for (const sg of segs) { sg.t0 = T; T += sg.dur; }
+  return { segs, total: T };
+}
+const showTime = () => buildShow().total;
+// The frozen last frame of a rewind, to dissolve into the take that follows.
+const mixCv = document.createElement('canvas');
+function paint(T) {
+  const sh = anim.show, segs = sh.segs;
+  T = Math.max(0, Math.min(sh.total, T));
+  let i = segs.length - 1; while (i > 0 && T < segs[i].t0) i--;
+  const sg = segs[i], f = Math.max(0, Math.min(1, (T - sg.t0) / sg.dur));
+  const tau = sg.a + (sg.b - sg.a) * (sg.rew != null ? smooth(f) : f);
+  if (i !== anim.seg) {
+    anim.mix = !!sg.cut && anim.seg === i - 1;
+    if (anim.mix) { mixCv.width = W; mixCv.height = H; mixCv.getContext('2d').drawImage(cv, 0, 0); }
+    anim.seg = i;
+  }
+  const whole = play;
+  let k;
+  play = sg.take;
+  try {
+    const fr = frameAt(tau);
+    k = sg.hold != null ? sg.hold : sg.rew != null ? sg.rew : sg.take.map[fr.k];
+    play = whole; const strip = stripFor(k); play = sg.take;
+    render({ k: fr.k, t: fr.t, tau, progress: sh.total ? T / sh.total : 1, strip });
+  } finally { play = whole; }
+  if (sg.hold != null) drawCaption(play.steps[sg.hold].note, Math.min(T - sg.t0, sg.t0 + sg.dur - T) / CAP_FADE);
+  if (sg.rew != null) drawRewindMark(T);
+  if (anim.mix && T - sg.t0 < MIX) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - (T - sg.t0) / MIX;
+    ctx.drawImage(mixCv, 0, 0); ctx.restore();
+  }
+  if (k !== anim.k) { anim.k = k; document.querySelectorAll('.chip').forEach((c, j) => c.classList.toggle('on', j === k)); }
 }
 function tick(now) {
   if (!anim) return;
-  let tau = (now - anim.t0) / 1000;
-  const T = totalTime();
-  if (tau >= T) {
-    if ($('loop').checked && !anim.rec) { anim.t0 = now; tau = 0; }
-    else { paint(T); stopPlay(); return; }
+  let T = (now - anim.t0) / 1000;
+  const end = anim.show.total;
+  if (T >= end) {
+    if ($('loop').checked && !anim.rec) { anim.t0 = now; T = 0; }
+    else { paint(end); stopPlay(); return; }
   }
-  paint(tau);
+  paint(T);
   requestAnimationFrame(tick);
 }
 function startPlay(opts) {
   if (anim) return;
   sel = null; armed = null;
-  anim = { t0: performance.now(), k: -1, rec: !!(opts && opts.rec), onDone: opts && opts.onDone };
+  anim = { t0: performance.now(), k: -1, seg: -1, show: buildShow(), rec: !!(opts && opts.rec), onDone: opts && opts.onDone };
   refreshUI(); paint(0);
   requestAnimationFrame(tick);
 }
@@ -1291,7 +1460,7 @@ function exportVideo() {
   const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
   // A moving camera changes every pixel of every frame, so the bitrate decides
   // the file size. Aim well under Discord's 10 MB upload limit.
-  const rec = new MediaRecorder(cv.captureStream(60), { mimeType: mime, videoBitsPerSecond: Math.max(1e6, Math.min(3e6, 28e6 / totalTime())) });
+  const rec = new MediaRecorder(cv.captureStream(60), { mimeType: mime, videoBitsPerSecond: Math.max(1e6, Math.min(3e6, 28e6 / showTime())) });
   const chunks = [];
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   rec.onstop = () => {
@@ -1300,7 +1469,7 @@ function exportVideo() {
     $('status').textContent = 'Saved ' + slug() + '.' + ext + ' (' + Math.round(blob.size / 1024) + ' KB)';
     offerBrowser();
   };
-  $('status').textContent = 'Recording ' + totalTime().toFixed(1) + ' s...';
+  $('status').textContent = 'Recording ' + showTime().toFixed(1) + ' s...';
   rec.start();
   startPlay({ rec: true, onDone: () => setTimeout(() => rec.stop(), 200) });
 }
@@ -1316,6 +1485,7 @@ function offerBrowser() {
 function exportPng() {
   if (anim) return;
   render({ k: cur, editor: true, clean: true });
+  if (isPause(play.steps[cur])) drawCaption(play.steps[cur].note, 1);
   cv.toBlob(b => { download(b, slug() + (cur ? '-step' + cur : '-setup') + '.png'); draw(); $('status').textContent = ''; offerBrowser(); }, 'image/png');
 }
 
@@ -1428,7 +1598,7 @@ function evPt(e) {
 // Send the selected piece to p in the current step (a tap with a finger, same
 // result as dragging it there). The puck sticks to a player it lands on.
 function moveSelTo(p) {
-  if (!sel || anim) return;
+  if (!sel || anim || special(cur)) return;   // a pause and a rewind move nothing
   const st = play.steps[cur], q = clampPt(p);
   if (sel === 'puck') {
     const near = nearestToken(q, cur, 3.4);
@@ -1449,7 +1619,7 @@ function canBend() {
   const g = moveGeom(sel, cur); return !!g && dist(g.p0, g.p1) > 4;
 }
 function canNudge() {
-  if (!sel || anim || view === 'table') return false;
+  if (!sel || anim || view === 'table' || special(cur)) return false;
   if (sel === 'puck') { const s = puckState(cur); return !!s && !s.c; }   // a carried puck follows its player
   return true;
 }
@@ -1493,6 +1663,7 @@ cv.addEventListener('pointerdown', e => {
   // targets, and a tap on the ice sends the selected piece there.
   const p = evPt(e), touch = e.pointerType !== 'mouse', grow = touch ? 1.6 : 0, was = sel;
   if (armed) { place(armed, p); return; }
+  if (special(cur)) { sel = null; refreshUI(); return; }   // nothing to move in a pause or a rewind
   let d = null;
   if (sel && sel !== 'puck') { const g = moveGeom(sel, cur); if (g && dist(g.p0, g.p1) > 4 && dist(p, g.h) < 1.8 + grow) d = { type: 'handle', id: sel }; }
   const pr = puckRest(cur), dP = pr ? dist(p, pr) : Infinity;
@@ -1689,14 +1860,34 @@ function refreshUI() {
   const shown = anim ? anim.k : cur;
   play.steps.forEach((s, k) => {
     const b = document.createElement('button');
-    b.className = 'chip' + (k === shown ? ' on' : '');
-    b.textContent = k === 0 ? 'Setup' : k;
+    b.className = 'chip' + (k === shown ? ' on' : '') + (isPause(s) ? ' pause' : isRewind(s) ? ' rewind' : '');
+    b.textContent = k === 0 ? 'Setup' : isPause(s) ? '\u275A\u275A' : isRewind(s) ? '\u25C0\u25C0' : stepNo(k);
+    if (isPause(s)) b.title = 'Pause, ' + pauseSecs(s) + ' s' + (s.note ? ': ' + s.note : '');
+    if (isRewind(s)) b.title = 'Rewind to ' + rewName(k);
     b.onclick = () => { if (anim) return; cur = k; sel = null; refreshUI(); };
     chips.appendChild(b);
   });
   $('btnPlay').innerHTML = anim ? (anim.rec ? '&#9632; Recording' : '&#9632; Stop') : '&#9654; Play';
   $('btnDelStep').disabled = cur === 0 || !!anim;
-  $('btnAddStep').disabled = !!anim;
+  $('btnAddStep').disabled = $('btnAddPause').disabled = $('btnAddRewind').disabled = !!anim;
+  // What a pause or a rewind is set to, under the timeline.
+  const here = play.steps[cur], pz = isPause(here), rw = isRewind(here);
+  $('stepOpts').hidden = !(pz || rw) || !!anim;
+  $('pauseSecs').hidden = !pz; $('rewTo').hidden = !rw;
+  $('optLabel').textContent = pz ? 'Hold the picture for' : rw ? 'Run the play backwards to' : '';
+  if (pz) {
+    const v = String(pauseSecs(here)), sl = $('pauseSecs');
+    if (![...sl.options].some(o => o.value === v)) sl.add(new Option(v + ' seconds', v));
+    sl.value = v;
+  }
+  if (rw) {
+    // Only the steps of the take it ends can be gone back to.
+    const c = chainOf(cur - 1), to = chainOf(cur);
+    $('rewTo').innerHTML = c.map(j => '<option value="' + j + '">' + (j ? 'the end of step ' + stepNo(j) : 'the start (Setup)') + '</option>').join('');
+    $('rewTo').value = String(to[to.length - 1]);
+  }
+  $('note').placeholder = pz ? 'Note shown in big on the screen during the pause'
+    : rw ? 'Note for the rewind (optional)' : 'Note for this step (shown under the rink and in the video)';
   $('btnUndo').disabled = !undo.length || !!anim;
   document.querySelectorAll('.pal').forEach(b => {
     const kind = b.dataset.kind;
@@ -1728,11 +1919,13 @@ function refreshUI() {
   else if (view === 'table') hint = 'Table hockey view: watch and export. Switch to Board to move pieces.';
   else if (armed) hint = (finger ? 'Tap' : 'Click') + ' the rink to place ' + (armed === 'PUCK' ? 'the puck (on a player = he carries it)' : armed) + (finger ? '.' : '. Esc to cancel.');
   else if (!play.tokens.length) hint = finger ? 'Pick a piece below and tap the rink, or hit 5v5 setup.' : 'Pick a piece on the right and click the rink, or hit 5v5 setup.';
+  else if (pz) hint = 'Pause: the picture holds and the note below shows in big. Nothing moves in it.';
+  else if (rw) hint = 'Rewind: the play runs backwards to ' + rewName(cur) + '. Add steps after it to show another way it can go.';
   else if (finger && sel === 'puck') hint = 'Puck: tap a player to pass it to him, tap the ice for a shot. Tap the puck again to let go.';
   else if (finger && sel) hint = 'Tap the ice to send him there, then the arrows to fine-tune.' + (canBend() ? ' Curve = the arrows bend his path.' : '');
-  else if (finger) hint = (cur === 0 ? 'Setup: ' : 'Step ' + cur + ': ') + 'tap a player or the puck to pick it up.';
+  else if (finger) hint = (cur === 0 ? 'Setup: ' : 'Step ' + stepNo(cur) + ': ') + 'tap a player or the puck to pick it up.';
   else if (cur === 0) hint = 'Setup: drag pieces where the play starts, then + Step to queue the first moves.';
-  else hint = 'Step ' + cur + ': drag a player to queue a skate. Drag the puck onto a player for a pass, anywhere else for a shot. White dot = curve the path.';
+  else hint = 'Step ' + stepNo(cur) + ': drag a player to queue a skate. Drag the puck onto a player for a pass, anywhere else for a shot. White dot = curve the path.';
   $('hint').textContent = hint;
   draw();
 }
@@ -1759,7 +1952,17 @@ window.addEventListener('pointerup', e => {
 
 $('btnPlay').onclick = () => anim ? stopPlay() : startPlay();
 $('btnAddStep').onclick = () => { play.steps.push({ moves: {}, note: '' }); cur = play.steps.length - 1; commit(); };
-$('btnDelStep').onclick = () => { if (cur < 1) return; play.steps.splice(cur, 1); cur = Math.min(cur, play.steps.length - 1); commit(); };
+$('btnAddPause').onclick = () => { play.steps.push({ moves: {}, note: '', pause: 3 }); cur = play.steps.length - 1; commit(); $('note').focus(); };
+$('btnAddRewind').onclick = () => { play.steps.push({ moves: {}, note: '', rewind: 0 }); cur = play.steps.length - 1; commit(); };
+$('pauseSecs').onchange = e => { if (isPause(play.steps[cur])) { play.steps[cur].pause = +e.target.value; commit(); } };
+$('rewTo').onchange = e => { if (isRewind(play.steps[cur])) { play.steps[cur].rewind = +e.target.value; commit(); } };
+$('btnDelStep').onclick = () => {
+  if (cur < 1) return;
+  play.steps.splice(cur, 1);
+  // the steps after it moved up one: the rewinds that named them follow
+  play.steps.forEach(s => { if (isRewind(s) && s.rewind >= cur) s.rewind = Math.max(0, s.rewind - 1); });
+  cur = Math.min(cur, play.steps.length - 1); commit();
+};
 $('btnUndo').onclick = doUndo;
 $('zOff').onclick = () => setZone('off');
 $('zDef').onclick = () => setZone('def');

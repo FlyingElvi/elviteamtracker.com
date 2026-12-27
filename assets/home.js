@@ -133,7 +133,7 @@ async function drawMine() {
   $('me-scout').href = `/scout/${apiQ('?')}`;
   $('log-all').href = `/myplayer/${apiQ('?')}`;
 
-  // The ways on (My player, Leaderboards, Furball Coins) live in the nav
+  // The ways on (My player, Leaderboards, Elvi Coins) live in the nav
   // since Nov 4 -- no second row of them here.
   drawGames();
   // Not on the web (Nov 13, elvis): you see your card anyway -- for your eyes
@@ -363,7 +363,7 @@ async function paint(anAnimate, aFresh) {
         b.append(faceIcon(f.art, f.icon, 'width:1.15em;height:1.15em;vertical-align:-0.2em;margin-right:4px'),
           f.label);
       } else if (f.img) {
-        // The Furball Coin art, not the emoji (relative to /playercards/).
+        // The Elvi Coin art, not the emoji (relative to /playercards/).
         const img = document.createElement('img');
         img.src = `/playercards/${f.img}`;
         img.alt = '';

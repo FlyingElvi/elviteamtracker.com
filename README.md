@@ -64,7 +64,7 @@ changes, update `/privacy/` **and** the date at the top of it — the date is th
 
 ## Keep off this site
 
-Elvi Coins, bets, parlays and **tournaments** are exclusive to the Frosty Furballs server and
+Elvi Coins, picks, parlays and **tournaments** are exclusive to the Frosty Furballs server and
 are deliberately not described here — not in the features, not in the commands, not in the
 changelog. The Privacy Policy still has to be accurate about sign-up data, so it describes it
 generically ("a sign-up sheet") rather than naming the feature.

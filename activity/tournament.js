@@ -153,7 +153,7 @@
     function summary() {
       var b = t().bracketSize;
       return el('p.hint', {}, [some(t().gamesPerTeam, 'game') + ' per team', b ? b === 2 ? 'a final' : 'top ' + b + ' in the playoffs' : 'no playoffs',
-        t().scoring === 'classic' ? 'classic points' : '7-point scoring', t().draftSubs ? 'leftover players drafted as subs' : null]
+        b && t().finalGames > 1 && 'final: ' + finalName(t().finalGames).toLowerCase(), t().scoring === 'classic' ? 'classic points' : '7-point scoring', t().draftSubs ? 'leftover players drafted as subs' : null]
         .filter(Boolean).join(' · '));
     }
 
@@ -379,6 +379,25 @@
       return out;
     }
 
+    function finalGames() {
+      var list = all().fixtures.filter(function (f) { return f.stage !== 'rr'; });
+      var last = Math.max.apply(null, list.map(function (f) { return f.round; }));
+      return list.filter(function (f) { return f.round === last; });
+    }
+    function finalOn() { return phase() === 'done' || finalGames().some(function (f) { return f.status !== 'pending'; }); }
+    // Where a final of several games stands.
+    function series() {
+      var wins = {};
+      var list = finalGames();
+      list.forEach(function (f) { if (f.homeGoals != null && f.homeGoals !== f.awayGoals && f.status !== 'partial') {
+        var w = f.homeGoals > f.awayGoals ? 'home' : 'away'; wins[w] = (wins[w] || 0) + 1; } });
+      var h = wins.home || 0;
+      var a = wins.away || 0;
+      if (!h && !a) return null;
+      if (h === a) return 'Tied ' + h + ' - ' + a;
+      return side(list[0], h > a ? 'home' : 'away') + (Math.max(h, a) > t().finalGames / 2 ? ' won ' : ' leads ') + Math.max(h, a) + ' - ' + Math.min(h, a);
+    }
+
     function games() {
       var all = rounds();
       if (!all.length) return null;
@@ -391,11 +410,12 @@
           el('summary', {}, 'Round robin'), all.filter(function (r) { return r.rr; }).map(round)));
     }
     function round(r) {
-      return el('div', {}, el('h3', {}, r.name), el('div.list', {}, r.games.map(function (f) {
+      var many = r.name === 'Final' && t().finalGames > 1;
+      return el('div', {}, el('h3', {}, many ? [r.name, finalName(t().finalGames), series()].filter(Boolean).join(' · ') : r.name), el('div.list', {}, r.games.map(function (f) {
         var can = phase() !== 'done' && known(f);
         var inside = [el('span.choice-main', {}, el('strong', {}, f.homeTeamId == null && f.awayTeamId == null ? 'To be decided'
           : side(f, 'home') + ' vs ' + side(f, 'away')),
-          status(f) && el('small', {}, status(f))), result(f) && el('b.score', {}, result(f))];
+          (many || status(f)) && el('small', {}, [many && 'Game ' + f.seriesGame, status(f)].filter(Boolean).join(' · '))), result(f) && el('b.score', {}, result(f))];
         return can ? el('button.choice' + (f.status === 'partial' ? '.blocked' : ''), { type: 'button', disabled: kit.busy(),
           onclick: function () { kit.go({ name: 'game', game: f.fixtureId }); } }, inside, el('span.arrow', { 'aria-hidden': 'true' }))
           : el('div.choice.flat', {}, inside);
@@ -518,11 +538,23 @@
 
     function playoffsScreen(at) {
       var sizes = [8, 4, 2].filter(function (n) { return n <= at.s.teams; });
-      function pick(n) { kit.go({ name: 'points', s: Object.assign({}, at.s, { bracket: n }) }); }
+      function pick(n) { kit.go({ name: n ? 'final' : 'points', s: Object.assign({}, at.s, { bracket: n, final: 1 }) }); }
       return screen('Which teams make the playoffs?', null, el('div.list', {}, sizes.map(function (n) {
         return choice(n === 2 ? 'The top 2 play a final' : n === at.s.teams ? 'All ' + n + ' teams' : 'The top ' + n,
           n === 8 ? 'Quarterfinals, semifinals and a final.' : n === 4 ? 'Semifinals and a final.' : null, function () { pick(n); });
       }), choice('No playoffs', 'The best record wins.', function () { pick(0); })));
+    }
+
+    var FINALS = [[1, 'Win 1', 'One game for the title.'], [3, 'Best 2 of 3', 'The first team to win 2 games takes the title.'],
+      [5, 'Best 3 of 5', 'The first team to win 3 games takes the title.']];
+    function finalName(n) { return FINALS.filter(function (x) { return x[0] === n; })[0][1]; }
+    // Asked in the draw, or changed later until the final has a score.
+    function finalScreen(at) {
+      return screen('Final type', 'How the title is won. Extra games are added on their own, only if they’re needed.', el('div.list', {}, FINALS.map(function (x) {
+        return choice(x[1], x[2], function () {
+          if (at.s) kit.go({ name: 'points', s: Object.assign({}, at.s, { final: x[0] }) }); else send('final', { games: x[0] });
+        }, { extra: !at.s && t().finalGames === x[0] && el('span.where', {}, 'Now') });
+      })));
     }
 
     function pointsScreen(at) {
@@ -547,7 +579,7 @@
       var s = at.s;
       return screen('All good?', 'Nobody can sign up after this. You can still re-open the sign-ups until the draft starts.',
         facts([['Teams', String(s.teams)], ['Games', s.games + ' per team'], ['Playoffs', s.bracket ? s.bracket === 2 ? 'A final' : 'Top ' + s.bracket : 'None'],
-          ['Points', s.scoring === 'classic' ? 'Classic' : '7-point'], ['Left over', s.subs ? 'Drafted as subs' : 'Sit out']]),
+          s.bracket ? ['Final', finalName(s.final)] : null, ['Points', s.scoring === 'classic' ? 'Classic' : '7-point'], ['Left over', s.subs ? 'Drafted as subs' : 'Sit out']].filter(Boolean)),
         button(kit.busy() ? 'Drawing…' : 'Close sign-ups and draw the teams', 'go.big', function () { send('lock', s); }));
     }
 
@@ -563,6 +595,8 @@
         p !== 'signup' && p !== 'done' && choice('Post something again', 'The schedule, the rosters or the standings.', function () { kit.go({ name: 'repost' }); }),
         before && choice(epo ? 'Every position once: on' : 'Every position once: off', 'Nobody plays the same position twice in '
           + (t().mode === '3s' ? 4 : 6) + ' games, or their team forfeits.', function () { send('epo'); }),
+        t().bracketSize && all().fixtures.length > 0 && !finalOn() && choice('Final type: ' + finalName(t().finalGames), 'You can change it until the final has a score.',
+          function () { kit.go({ name: 'final' }); }),
         choice('Sign-up history', 'Who joined, left or changed teams, and when.', function () {
           send('log', {}, function () { kit.go({ name: 'log', lines: state().log }); });
         }))), settingsSection(),
@@ -652,7 +686,7 @@
     function guarded(show) { return function (at) { return all() ? show(at) : gone(); }; }
     var screens = { team: teamScreen, player: playerScreen, move: moveScreen, heir: heirScreen, off: offScreen, add: addScreen,
       position: positionScreen, club: clubScreen, drop: dropScreen, out: outScreen, game: gameScreen, score: scoreScreen, forfeit: forfeitScreen,
-      howMany: howManyScreen, howLong: howLongScreen, playoffs: playoffsScreen, points: pointsScreen, leftover: leftoverScreen,
+      howMany: howManyScreen, howLong: howLongScreen, playoffs: playoffsScreen, final: finalScreen, points: pointsScreen, leftover: leftoverScreen,
       readyLock: readyLockScreen, reopen: reopenScreen, repost: repostScreen, log: logScreen, del: delScreen };
     Object.keys(screens).forEach(function (k) { screens[k] = guarded(screens[k]); });
     return { screens: Object.assign(screens, { home: homeScreen, what: whatScreen, rules: rulesScreen, readyNew: readyNewScreen,

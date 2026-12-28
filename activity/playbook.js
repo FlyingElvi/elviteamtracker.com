@@ -1624,7 +1624,7 @@ function place(kind, p) {
     const id = 'L' + play.nextId++;
     play.labels.push({ id, text: 'Cut', x: p.x, y: p.y, from: cur });
     sel = id; armed = null; commit();
-    $('labText').focus(); $('labText').select();   // its word is the next thing to type
+    if (!tour) { $('labText').focus(); $('labText').select(); }   // its word is the next thing to type
     return;
   }
   if (kind === 'PUCK') {
@@ -2090,7 +2090,7 @@ window.addEventListener('pointerup', e => {
 
 $('btnPlay').onclick = () => anim ? stopPlay() : startPlay();
 $('btnAddStep').onclick = () => { play.steps.push({ moves: {}, note: '' }); cur = play.steps.length - 1; commit(); };
-$('btnAddPause').onclick = () => { play.steps.push({ moves: {}, note: '', pause: 3 }); cur = play.steps.length - 1; commit(); $('note').focus(); };
+$('btnAddPause').onclick = () => { play.steps.push({ moves: {}, note: '', pause: 3 }); cur = play.steps.length - 1; commit(); if (!tour) $('note').focus(); };
 $('btnAddRewind').onclick = () => { play.steps.push({ moves: {}, note: '', rewind: 0 }); cur = play.steps.length - 1; commit(); };
 $('pauseSecs').onchange = e => { if (isPause(play.steps[cur])) { play.steps[cur].pause = +e.target.value; commit(); } };
 $('rewTo').onchange = e => { if (isRewind(play.steps[cur])) { play.steps[cur].rewind = +e.target.value; commit(); } };
@@ -2202,6 +2202,18 @@ function tourKit(T) {
       else { await wait(140); el.click(); }
       up(); await wait(340); el.classList.remove('tour-hot');
     },
+    // a piece of the palette: it answers to the press itself, not to a click
+    pick: async el => {
+      await elSee(el); await go(mid(el)); el.classList.add('tour-hot'); await wait(240);
+      const c = mid(el); down(); fire('pointerdown', c.x, c.y, el); await wait(140); fire('pointerup', c.x, c.y, el);
+      up(); await wait(340); el.classList.remove('tour-hot');
+    },
+    // words typed in a field, a letter at a time (no focus: a phone would open its keyboard)
+    type: async (el, text) => {
+      await elSee(el); await go(mid(el)); el.classList.add('tour-hot'); await wait(260);
+      for (let i = 1; i <= text.length; i++) { el.value = text.slice(0, i); el.dispatchEvent(new Event('input', { bubbles: true })); await wait(60); }
+      el.dispatchEvent(new Event('change', { bubbles: true })); await wait(650); el.classList.remove('tour-hot');
+    },
     // point at a control without pressing it
     show: async (el, ms) => { await elSee(el); await go(mid(el)); el.classList.add('tour-hot'); await wait(ms); el.classList.remove('tour-hot'); },
     // a tap on the ice, at a spot given in feet
@@ -2220,53 +2232,73 @@ function tourKit(T) {
     played: async () => { await wait(300); while (anim) { await frame(); live(); } await wait(300); }
   };
 }
+// The end of both tours: a pause on a note, a rewind and another way to go,
+// the whole thing played, then where it is kept. to = the teammate the other
+// way passes to; pass = how this pointer makes a pass.
+async function tourEnding(k, to, pass) {
+  k.say('9/12', '+ Pause: the play holds on a note, in big');
+  await k.press($('btnAddPause')); await k.type($('note'), 'If RW is covered:');
+  k.say('10/12', '+ Rewind: back to the start, for another way');
+  await k.press($('btnAddRewind'));
+  k.say('11/12', 'The next step goes on from there');
+  await k.press($('btnAddStep')); await pass(puckRest(cur), to);
+  k.say('12/12', 'Table hockey, then Play');
+  await k.press($('vTable')); await k.press($('btnPlay')); await k.played();
+  k.say('', 'Video makes an MP4 of it');
+  await k.show($('btnVideo'), 1700);
+  k.say('', 'Save keeps the play');
+  await k.show($('btnSave'), 1700);
+  k.say('', 'Opened from your team, Save shares it: players and managers find it here');
+  await k.show($('lib'), 3200);
+}
 // With a mouse: everything is a drag.
 async function tourMouse(T) {
   const k = tourKit(T);
-  k.say('1/8', 'Start from a 5v5 setup');
+  k.say('1/12', 'Start from a 5v5 setup');
   await k.wait(600); await k.press($('btn5v5'));
-  k.say('2/8', 'Drag the pieces where the play starts');
+  k.say('2/12', 'Drag the pieces where the play starts');
   await k.drag(24, 68, 19, 60);
-  k.say('3/8', '+ Step: every step is one move');
+  k.say('3/12', '+ Step: every step is one move');
   await k.press($('btnAddStep'));
-  k.say('4/8', 'Drag a player: he skates there');
+  k.say('4/12', 'Drag a player: he skates there');
   await k.drag(73, 38, 63, 27);
-  k.say('5/8', 'Drag the white dot: his path curves');
+  k.say('5/12', 'Drag the white dot: his path curves');
   await k.drag(68, 32.5, 72.5, 28);
-  k.say('6/8', 'Drag the puck onto a teammate: a pass');
+  k.say('6/12', 'Drag the puck onto a teammate: a pass');
   const p1 = puckRest(1); await k.drag(p1.x, p1.y, 63, 27);
-  k.say('7/8', 'New step. Puck into the net: a shot');
+  k.say('7/12', 'Label, then a spot: a word on the ice, from this step on');
+  await k.pick(document.querySelector('.pal[data-kind="LABEL"]')); await k.tap(76, 21);
+  await k.type($('labText'), 'Cut here');
+  k.say('8/12', 'New step. Puck into the net: a shot');
   await k.press($('btnAddStep'));
   const p2 = puckRest(2); await k.drag(p2.x, p2.y, 43.5, 9.4);
-  k.say('8/8', 'Table hockey, then Play');
-  await k.press($('vTable')); await k.press($('btnPlay')); await k.played();
-  k.say('', 'Video makes an MP4 of it. Save keeps the play.');
-  await k.show($('btnVideo'), 1500); await k.show($('btnSave'), 1500);
+  await tourEnding(k, { x: 19, y: 60 }, (a, b) => k.drag(a.x, a.y, b.x, b.y));
 }
 // With a finger: tap what you want, tap where it goes, the arrows fine-tune.
 async function tourTouch(T) {
   const k = tourKit(T), arrow = (dx, dy) => document.querySelector('.nudge[data-dx="' + dx + '"][data-dy="' + dy + '"]');
-  k.say('1/8', 'Start from a 5v5 setup');
+  k.say('1/12', 'Start from a 5v5 setup');
   await k.wait(600); await k.press($('btn5v5'));
-  k.say('2/8', '+ Step: every step is one move');
+  k.say('2/12', '+ Step: every step is one move');
   await k.press($('btnAddStep'));
-  k.say('3/8', 'Tap a player, then the ice: he skates there');
+  k.say('3/12', 'Tap a player, then the ice: he skates there');
   await k.tap(73, 38); await k.tap(63, 29);
-  k.say('4/8', 'Arrows fine-tune. Curve bends his path');
+  k.say('4/12', 'Arrows fine-tune. Curve bends his path');
   await k.press(arrow(0, -1)); await k.press(arrow(0, -1));
   await k.press($('btnCurve')); await k.press(arrow(1, 0), 520);
-  k.say('5/8', 'Done lets go of the piece');
+  k.say('5/12', 'Done lets go of the piece');
   await k.press($('btnDone'));
-  k.say('6/8', 'Tap the puck, then a teammate: a pass');
+  k.say('6/12', 'Tap the puck, then a teammate: a pass');
   const p1 = puckRest(1); await k.tap(p1.x, p1.y); await k.tap(63, 27);
   await k.press($('btnDone'));
-  k.say('7/8', 'New step. Puck, then the net: a shot');
+  k.say('7/12', 'Label, then a spot: a word on the ice, from this step on');
+  await k.pick(document.querySelector('.pal[data-kind="LABEL"]')); await k.tap(76, 21);
+  await k.type($('labText'), 'Cut here'); await k.press($('btnDone'));
+  k.say('8/12', 'New step. Puck, then the net: a shot');
   await k.press($('btnAddStep'));
   const p2 = puckRest(2); await k.tap(p2.x, p2.y); await k.tap(43.5, 9.4);
-  k.say('8/8', 'Table hockey, then Play');
-  await k.press($('vTable')); await k.press($('btnPlay')); await k.played();
-  k.say('', 'Video makes an MP4 of it. Save keeps the play.');
-  await k.show($('btnVideo'), 1500); await k.show($('btnSave'), 1500);
+  await k.press($('btnDone'));
+  await tourEnding(k, { x: 24, y: 68 }, async (a, b) => { await k.tap(a.x, a.y); await k.tap(b.x, b.y); });
 }
 // Put everything back as it was before the tour.
 function endTour(T) {

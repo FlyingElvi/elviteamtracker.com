@@ -387,12 +387,16 @@
     function finalOn() { return phase() === 'done' || finalGames().some(function (f) { return f.status !== 'pending'; }); }
     // Where a final of several games stands.
     function series() {
-      var wins = {};
       var list = finalGames();
-      list.forEach(function (f) { if (f.homeGoals != null && f.homeGoals !== f.awayGoals && f.status !== 'partial') {
-        var w = f.homeGoals > f.awayGoals ? 'home' : 'away'; wins[w] = (wins[w] || 0) + 1; } });
-      var h = wins.home || 0;
-      var a = wins.away || 0;
+      // Home ice alternates: counted by team, not by side.
+      function won(team) {
+        return list.filter(function (f) {
+          return f.homeGoals != null && f.homeGoals !== f.awayGoals && f.status !== 'partial'
+            && (f.homeGoals > f.awayGoals ? f.homeTeamId : f.awayTeamId) === team;
+        }).length;
+      }
+      var h = won(list[0].homeTeamId);
+      var a = won(list[0].awayTeamId);
       if (!h && !a) return null;
       if (h === a) return 'Tied ' + h + ' - ' + a;
       return side(list[0], h > a ? 'home' : 'away') + (Math.max(h, a) > t().finalGames / 2 ? ' won ' : ' leads ') + Math.max(h, a) + ' - ' + Math.min(h, a);
@@ -415,7 +419,7 @@
         var can = phase() !== 'done' && known(f);
         var inside = [el('span.choice-main', {}, el('strong', {}, f.homeTeamId == null && f.awayTeamId == null ? 'To be decided'
           : side(f, 'home') + ' vs ' + side(f, 'away')),
-          (many || status(f)) && el('small', {}, [many && 'Game ' + f.seriesGame, status(f)].filter(Boolean).join(' · '))), result(f) && el('b.score', {}, result(f))];
+          (many || status(f)) && el('small', {}, [many && 'Game ' + f.seriesGame, many && known(f) && side(f, 'home') + ' at home', status(f)].filter(Boolean).join(' · '))), result(f) && el('b.score', {}, result(f))];
         return can ? el('button.choice' + (f.status === 'partial' ? '.blocked' : ''), { type: 'button', disabled: kit.busy(),
           onclick: function () { kit.go({ name: 'game', game: f.fixtureId }); } }, inside, el('span.arrow', { 'aria-hidden': 'true' }))
           : el('div.choice.flat', {}, inside);
@@ -550,7 +554,7 @@
     function finalName(n) { return FINALS.filter(function (x) { return x[0] === n; })[0][1]; }
     // Asked in the draw, or changed later until the final has a score.
     function finalScreen(at) {
-      return screen('Final type', 'How the title is won. Extra games are added on their own, only if they’re needed.', el('div.list', {}, FINALS.map(function (x) {
+      return screen('Final type', 'How the title is won. Extra games are added only if they’re needed. Home ice alternates, and the better seed starts at home.', el('div.list', {}, FINALS.map(function (x) {
         return choice(x[1], x[2], function () {
           if (at.s) kit.go({ name: 'points', s: Object.assign({}, at.s, { final: x[0] }) }); else send('final', { games: x[0] });
         }, { extra: !at.s && t().finalGames === x[0] && el('span.where', {}, 'Now') });

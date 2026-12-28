@@ -71,6 +71,50 @@ function crest(logo, name) {
   return `<span class="cr">${logo ? `<img src="${esc(logo)}" alt="">` : esc(init(name))}</span>`;
 }
 const logoOf = (box, us) => ((box && box.clubs) || []).find((c) => (c.clubId === D.club) === us)?.logo || null;
+// The team's banner (Dec 28, elvis: the one of its management panel in Discord), drawn here so its words stay
+// sharp at any size. Its colour comes out of the logo, by the same rule as the server's TeamBanner: the hue the
+// logo has the most of, the ice blue when it is grey. The logo is a data: URI, so the page may read its pixels.
+const ICE = '46,134,190';
+const LOOKS = new Map();
+async function lookOf(logo) {
+  if (!logo) return { c: ICE, img: null };
+  if (LOOKS.has(logo)) return LOOKS.get(logo);
+  let look = { c: ICE, img: logo };
+  try {
+    const im = new Image(); im.src = logo; await im.decode();
+    const w = im.naturalWidth, h = im.naturalHeight, cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
+    const px = x.getImageData(0, 0, w, h).data, hues = new Array(24).fill(0);
+    let seen = 0, vivid = 0, l = w, t = h, r = -1, b = -1;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 24) continue;
+      const at = i / 4, cx = at % w, cy = (at - cx) / w;
+      l = Math.min(l, cx); r = Math.max(r, cx); t = Math.min(t, cy); b = Math.max(b, cy);
+      if (px[i + 3] < 128) continue;
+      seen++;
+      const R1 = px[i], G1 = px[i + 1], B1 = px[i + 2], mx = Math.max(R1, G1, B1), d = mx - Math.min(R1, G1, B1);
+      const sat = mx ? d / mx : 0, bri = mx / 255;
+      if (sat < 0.35 || bri < 0.25) continue;
+      vivid++;
+      const hue = (mx === R1 ? (G1 - B1) / d + 6 : mx === G1 ? (B1 - R1) / d + 2 : (R1 - G1) / d + 4) / 6 % 1;
+      hues[Math.floor(hue * 24) % 24] += sat * bri;
+    }
+    if (r >= 0) {   // without the empty space around it, so every logo shows as big
+      const cut = document.createElement('canvas'); cut.width = r - l + 1; cut.height = b - t + 1;
+      cut.getContext('2d').drawImage(im, -l, -t);
+      look.img = cut.toDataURL();
+      if (vivid && vivid >= seen * 0.08) {
+        const hue = (hues.indexOf(Math.max(...hues)) + 0.5) / 24, orange = hue > 0.03 && hue < 0.13;   // a dark orange is a brown
+        const [H, S, V] = orange ? [0.035, 0.88, 0.86] : [hue, 0.8, 0.72];
+        const f = (n) => { const k = (n + H * 6) % 6; return Math.round(255 * V * (1 - S * Math.max(0, Math.min(k, 4 - k, 1)))); };
+        look.c = `${f(5)},${f(3)},${f(1)}`;
+      }
+    }
+  } catch { look = { c: ICE, img: logo }; }
+  LOOKS.set(logo, look);
+  return look;
+}
 // a star's short name: the name his team knows him by (the Discord name, <= 7 chars stays whole), else the rule
 const starName = (n) => sn(((D && D.names) || {})[String(n).toLowerCase()] || n);
 function starsOf(box) {
@@ -202,7 +246,7 @@ function myLines() {
   return o.map((x) => `<div class="ml">${x}</div>`).join('') || '<div class="ml">No league games yet</div>';
 }
 function seasonCard() {
-  const ups = D.upcoming || [], t = D.team || {};
+  const ups = D.upcoming || [], t = D.team || {}, lk = D.look || { c: ICE, img: D.logo };
   const chips = IDX.seasons.filter((x) => x.league === D.league).map((x) => `<button class="ss${x.seasonId === D.season ? ' on' : ''}" data-sid="${x.seasonId}">${esc(x.label)}</button>`).join('');
   let al = '';
   if (D.active) {
@@ -221,11 +265,11 @@ function seasonCard() {
   // Playbook (Beta, Dec 24): the team's plays, drawn and animated on /playbook/ -- one playbook per team.
   // The Activity opens it over itself (app.js)
   const pb = D.club ? `<a class="mg" href="/playbook/?club=${encodeURIComponent(D.club)}&amp;team=${encodeURIComponent(D.clubName || '')}"${HOST ? ' data-playbook' : ''}>Playbook (Beta)</a>` : '';
-  return `<span class="tab">SEASON</span><div class="in sn"><div class="sschips">${chips}${pb}${D.manage && !HOST ? `<a class="mg" href="${esc(D.manage)}" target="_blank" rel="noopener">Manage &#8599;</a>` : ''}</div>
-    <div class="sx"><div class="d2">${esc(D.league).toUpperCase()} &middot; ${esc(D.seasonLabel).toUpperCase()}</div><div class="tn">${esc(D.clubName)}</div>
-      <div class="rc">${t.w}-${t.l}-${t.otl}</div><div class="d2">${D.games.length} GP &middot; GF ${t.gf} &middot; GA ${t.ga}</div></div>
+  return `<span class="tab">SEASON</span><div class="in sn" style="--tc:rgb(${lk.c})${lk.img ? `;--tl:url('${lk.img}')` : ''}"><div class="sschips">${chips}${pb}${D.manage && !HOST ? `<a class="mg" href="${esc(D.manage)}" target="_blank" rel="noopener">Manage &#8599;</a>` : ''}</div>
+    <div class="hero"><i class="hbg"></i><div class="hl">${lk.img ? `<img src="${esc(lk.img)}" alt="">` : `<b>${esc(init(D.clubName))}</b>`}</div>
+      <div class="hw"><div class="hk">${esc(D.league)} &middot; ${esc(D.seasonLabel)}</div><div class="hn${String(D.clubName).length > 18 ? ' long' : ''}">${esc(D.clubName)}</div>
+        <div class="hr">${t.w}-${t.l}-${t.otl}</div><div class="hg">${D.games.length} GP &middot; GF ${t.gf} &middot; GA ${t.ga}</div></div></div>
     <div class="mine"><div class="mh">YOUR SEASON</div>${myLines()}</div>
-    <div class="slogo a${Math.min(2, (al.match(/class="al /g) || []).length)}">${crest(D.logo, D.clubName)}</div>
     <div class="als">${al}</div></div>`;
 }
 function refreshSeason() { if (els[0]) els[0].innerHTML = seasonCard() + backCard(items[0]); }
@@ -627,6 +671,7 @@ async function season(sid) {
   const k = KEPT.get(sid);
   if (k && Date.now() - k.at < KEEP_MS) return k.data;
   const data = await get(`/me/league?season=${sid}`);
+  data.look = await lookOf(data.logo);
   KEPT.set(sid, { at: Date.now(), data });
   return data;
 }

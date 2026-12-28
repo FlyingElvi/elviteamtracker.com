@@ -16,16 +16,10 @@
 /* the app (Nov 21, elvis): no page title, the tab bar already says where you are; the deck gets the room */
 html.app .mlg .top h1{display:none}
 html.app .mlg .top{padding-top:10px}
-.mlg .slogo{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
-.mlg .slogo .cr{width:min(130px,100%);height:130px;max-height:100%;aspect-ratio:1;font-size:38px}
 .mlg .chip{display:inline-flex;align-items:center;gap:7px}
 .mlg .chip .lgl{width:20px;height:20px;object-fit:contain}
 .mlg .chip .caret{font-size:10px;opacity:.8}
 .mlg .pk.sub{margin-top:6px;padding-left:10px}
-.mlg .slogo .cr:has(img){border-radius:0;background:none;border:0;overflow:visible}
-.mlg .slogo .cr img{object-fit:contain}
-.mlg .slogo.a1{padding-bottom:18px}
-.mlg .slogo.a2{align-items:flex-start;padding-top:2px}
 .mlg .pk .chip{white-space:nowrap;flex:none;padding:4px 10px;font-size:12px;gap:5px}
 .mlg .pk{gap:6px}
 .mlg .chip .lgl{width:18px;height:18px}
@@ -110,3 +104,20 @@ html.app .mlg .top{padding-top:10px}
 /* on a phone the season's card already gives this line (it stays for a message), and the five buttons fit */
 @media (max-width:640px){.mlg.host .rec:has(b){display:none}.mlg.host .mlnav{gap:5px;padding-left:8px;padding-right:8px}.mlg.host .mlnav button{padding:0 9px}}
 .mlg.host .chips[hidden]{display:none}
+/* the team's banner on the season's card (elvis, Dec 28), in its logo's colour: --tc and --tl come from seasons.js */
+.mlg .sn{padding-top:0;overflow-y:auto;scrollbar-width:none;background:linear-gradient(color-mix(in srgb,var(--tc) 16%,#111a24),#101923 85%)}
+.mlg .sschips{z-index:1}.mlg .sn .ss,.mlg .sn .mg{background:rgba(9,16,24,.72)}.mlg .sn .ss.on{background:#12324a}
+.mlg .hero{position:relative;isolation:isolate;flex:none;display:flex;align-items:center;gap:14px;margin:0 -16px;padding:54px 16px 14px;overflow:hidden;background:linear-gradient(115deg,color-mix(in srgb,var(--tc) 62%,#000),color-mix(in srgb,var(--tc) 16%,#000))}
+.mlg .hbg{position:absolute;z-index:-1;inset:0;background:var(--tl,none) right -50px center/230px auto no-repeat;opacity:.1}
+.mlg .hero::after{content:'';position:absolute;z-index:-1;right:0;bottom:0;width:60%;height:9px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--tc) 55%,#fff));opacity:.55;clip-path:polygon(9px 0,100% 0,100% 100%,0 100%)}
+.mlg .hl{position:relative;flex:none;width:96px;height:96px;display:flex;align-items:center;justify-content:center}
+.mlg .hl::before{content:'';position:absolute;z-index:-1;inset:-34px;background:radial-gradient(closest-side,rgba(255,255,255,.72),rgba(255,255,255,.32) 55%,transparent)}
+.mlg .hl img{width:100%;height:100%;object-fit:contain}
+.mlg .hl b{font-size:38px;color:#fff}
+.mlg .hw{min-width:0;flex:1;color:color-mix(in srgb,var(--tc) 28%,#fff)}
+.mlg .hk{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;overflow-wrap:anywhere}
+.mlg .hn{overflow-wrap:anywhere;font-size:23px;font-weight:800;line-height:1.1;margin-top:3px;color:#fff;text-shadow:0 2px 3px rgba(0,0,0,.45);text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.mlg .hn.long{font-size:18px}
+.mlg .hr{font-size:32px;font-weight:800;line-height:1.15;margin-top:2px;color:#fff;text-shadow:0 2px 3px rgba(0,0,0,.45)}
+.mlg .hg{font-size:12px;letter-spacing:.06em}
+@media (min-width:700px){.mlg .hero{gap:20px;padding-top:62px;padding-bottom:20px}.mlg .hl{width:116px;height:116px}.mlg .hn{overflow-wrap:anywhere;font-size:30px}.mlg .hn.long{font-size:23px}.mlg .hr{font-size:40px}}

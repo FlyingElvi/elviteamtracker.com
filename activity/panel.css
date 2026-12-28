@@ -69,6 +69,8 @@ h1:focus { outline: none; }
 .btn:hover:not(:disabled) { border-color: var(--accent); }
 .btn.go { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.go:hover:not(:disabled) { filter: brightness(1.08); }
+/* A switch that is on (Night Report: On, Dec 28). */
+.btn.on { border-color: #3ba55d; color: #57d17f; }
 .btn.stop { color: var(--bad); }
 .btn.stop:hover:not(:disabled) { border-color: var(--bad); }
 .btn.big { display: block; width: 100%; min-height: 50px; font-size: 16px; }

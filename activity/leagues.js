@@ -75,8 +75,23 @@
               !ready(from(t)) && el('span.where.no', {}, 'A channel is missing')),
             el('div.club-acts', {},
               usable(t.managementChannelId) && button('Post Management Panel', '', function () { postPanel(t); }),
+              t.leagueId && nightButton(t),
               button('Change', '', function () { start(t); })));
         })));
+    }
+
+    // The League Night Report (Dec 28): the night's league games told and read aloud where the
+    // scores go, after a streamed league night. On unless the team turns it off here.
+    function nightButton(team) {
+      var on = team.nightReport !== false;
+      var b = button('Night Report: ' + (on ? 'On' : 'Off'), on ? 'on' : '', function () {
+        kit.run('night-report', { clubId: team.clubId, platform: team.platform, on: !on }, function () {
+          kit.home('League Night Report ' + (on ? 'off' : 'on') + ' for ' + team.name + '.');
+        });
+      });
+      b.title = 'After a streamed league night, a report of its league games, read aloud by an AI voice, '
+        + 'posted where the scores go.';
+      return b;
     }
 
     // Its management roles, on one line: the names cut short show whole on hover.

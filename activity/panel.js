@@ -235,7 +235,8 @@
           clubGroup('Teams', 'primary'), clubGroup('Affiliates', 'affiliate'), clubGroup('Rivals', 'scout')),
         leagueScreens.homeSection(),
         el('section', {}, el('h2', {}, 'Community posts'), el('ul.clubs', {}, data.posts.map(postRow))),
-        lobbyScreens.homeSection());
+        lobbyScreens.homeSection(),
+        frenzyScreens.homeSection());
     }
 
     // ----------------------------------------------------- picking a channel
@@ -569,6 +570,7 @@
     // What isn't getting posted, and the screen that gives it another channel.
     function fixing(state) {
       if (state.lobby) return lobbyScreens.fixing(state.lobby);
+      if (state.frenzy) return frenzyScreens.fixing(state.frenzy);
       var it = state.post ? post(state.post) : clubOf(state);
       if (!it) return null;
       return state.post ? { post: it, change: { name: 'post', post: it.id, filter: '' }, ok: it.title + ' go in ',
@@ -614,7 +616,7 @@
       go: go, back: back, show: show, home: home, run: run, draw: draw, channel: channel, channelPath: channelPath,
       channelList: channelList, roleList: roleList, where: where, recheck: recheck,
       data: function () { return data; }, busy: function () { return busy; } };
-    var leagueScreens, lobbyScreens;
+    var leagueScreens, lobbyScreens, frenzyScreens;
     if (tournament) {
       var play = TournamentScreens(kit, api);
       Object.assign(SCREENS, play.screens);
@@ -622,7 +624,8 @@
     } else {
       leagueScreens = LeagueScreens(kit);
       lobbyScreens = LobbyScreens(kit);
-      Object.assign(SCREENS, leagueScreens.screens, lobbyScreens.screens);
+      frenzyScreens = FrenzyScreens(kit);
+      Object.assign(SCREENS, leagueScreens.screens, lobbyScreens.screens, frenzyScreens.screens);
     }
 
     // A tournament moves on without this page (sign-ups, picks, scores): its

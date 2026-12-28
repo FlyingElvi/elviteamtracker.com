@@ -65,14 +65,14 @@
       return screen(on ? t().title : 'Run a tournament', facts, crumbs(),
         kit.note() && el('p.done', { role: 'status' }, kit.note(),
           undoing && el('span.undo', {}, button('Undo', '', function () { send('betundo:' + undoing); }))),
+        on && phase() !== 'done' && unset(),
         on ? HOMES[phase()]() : noneHome(),
         on && rosters(),
         on && more());
     }
 
     function noneHome() {
-      return [choice('Create a tournament', 'The bot posts the sign-up sheet, players register on it.', create, { look: 'main' }),
-        settingsSection()];
+      return [choice('Create a tournament', 'The bot posts the sign-up sheet, players register on it.', create, { look: 'main' }), unset()];
     }
 
     var HOMES = {
@@ -603,7 +603,7 @@
           function () { kit.go({ name: 'final' }); }),
         choice('Sign-up history', 'Who joined, left or changed teams, and when.', function () {
           send('log', {}, function () { kit.go({ name: 'log', lines: state().log }); });
-        }))), settingsSection(),
+        }))),
         p !== 'done' && el('section', {}, choice('Delete the tournament', 'To cancel it. A finished one closes on its own.',
           function () { kit.go({ name: 'del' }); }, { look: 'other' }))];
     }
@@ -635,50 +635,22 @@
         button(kit.busy() ? 'Deleting…' : 'Delete the tournament', 'stop.big', function () { send('delete'); }));
     }
 
-    // ------------------------------------------------------ channels and roles
+    // ------------------------------------------------------------ channels
 
-    function settingsSection() {
+    // They are set in the server setup, not here: this only says what is missing.
+    function unset() {
       var bad = state().places.filter(function (p) { return p.channelId == null || !p.check.ok; });
-      var none = bad.length === state().places.length;
-      return el('section', {}, el('h2', {}, 'Settings'), choice('Channels and roles', bad.length ? null
-        : 'Where the bot posts, and the roles it gives.', function () { kit.go({ name: 'settings' }); },
-        { extra: bad.length > 0 && el('span.where.no', {}, none ? 'No channel yet' : 'To set: ' + bad.map(function (p) { return p.title.toLowerCase(); }).join(', ')) }));
+      if (!bad.length) return null;
+      return el('div.fix.plain', {}, el('p.last', {}, 'The bot has nowhere to post: ' + bad.map(function (p) { return p.title.toLowerCase(); }).join(', ')
+        + '. Set it in the server setup, /elvisetup, under Furball Frenzy.'));
     }
 
-    function settingsScreen() {
-      return screen('Channels and roles', 'They stay for your next tournaments.',
-        kit.note() && el('p.done', { role: 'status' }, kit.note()),
-        el('ul.clubs', {}, state().places.map(function (p) {
-          return el('li.club', {}, el('div.club-main', {}, el('strong', {}, p.title), el('small', {}, p.text),
-            p.channelId == null ? el('span.where.off', {}, 'No channel') : kit.where(p, true)),
-            el('div.club-acts', {}, button(p.channelId == null ? 'Pick a channel' : 'Change', p.channelId == null ? 'go' : '', function () {
-              kit.go({ name: 'where', place: p.id, filter: '' });
-            })));
-        })),
-        el('section', {}, el('h2', {}, 'Roles'), el('ul.clubs', {}, state().given.map(function (r) {
-          return el('li.club', {}, el('div.club-main', {}, el('strong', {}, r.title), el('small', {}, r.text),
-            r.roleId ? el('span.where', {}, '@' + r.name) : el('span.where.off', {}, 'No role'),
-            r.problem && el('span.where.no', {}, r.problem)),
-            el('div.club-acts', {}, button(r.roleId ? 'Change' : 'Pick a role', '', function () {
-              kit.go({ name: 'role', role: r.id, picked: r.roleId ? [r.roleId] : [], filter: '' });
-            })));
-        }))));
-    }
-    function settled() { kit.show([{ name: 'home' }, { name: 'settings' }], state().done); }
-
+    // A step that posts somewhere asks for its channel on the way, when it has none.
     function whereScreen(at) {
       var p = place(at.place);
       return screen(p.ask, p.text, kit.channelList(at, p.channelId, function (id) {
-        send('channel', { kind: p.id, channelId: id }, at.then ? function () { kit.back(); at.then(); } : settled);
+        send('channel', { kind: p.id, channelId: id }, function () { kit.back(); at.then(); });
       }));
-    }
-
-    function roleScreen(at) {
-      var r = state().given.filter(function (x) { return x.id === at.role; })[0];
-      function label() { return kit.busy() ? 'Saving…' : at.picked.length ? 'Save' : 'No role'; }
-      var on = button(label(), 'go.big', function () { send('role', { which: r.id, roleId: at.picked[0] || null }, settled); });
-      return screen(r.id === 'signup' ? 'Which role do the players get?' : 'Which role do the captains get?', r.text,
-        kit.roleList(at, state().roles, at.picked, 1, function (ids) { at.picked = ids; on.textContent = label(); }, on), on);
     }
 
     function gone() {
@@ -694,7 +666,7 @@
       readyLock: readyLockScreen, reopen: reopenScreen, repost: repostScreen, log: logScreen, del: delScreen };
     Object.keys(screens).forEach(function (k) { screens[k] = guarded(screens[k]); });
     return { screens: Object.assign(screens, { home: homeScreen, what: whatScreen, rules: rulesScreen, readyNew: readyNewScreen,
-      settings: settingsScreen, where: whereScreen, role: roleScreen }),
+      where: whereScreen }),
       // How long the home waits before it looks again: a draft moves by the minute.
       every: function () { return phase() === 'draft' ? 5000 : 15000; } };
   };

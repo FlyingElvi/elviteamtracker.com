@@ -245,12 +245,9 @@ function myLines() {
   if (m.skater) { const k = m.skater; o.push(`<b>Skater</b>${k.gp} GP &middot; ${k.g} G &middot; ${k.a} A &middot; ${k.g + k.a} P &middot; ${k.pm > 0 ? '+' : ''}${k.pm}`); }
   return o.map((x) => `<div class="ml">${x}</div>`).join('') || '<div class="ml">No league games yet</div>';
 }
-// the league's own logo, never its division's (elvis, Dec 28): ITHL for ITHL NA Sweat, LMS for LMS NHL. LG has
-// only its divisions' logos, so none there; EHL's 3s and 6s both wear the league's.
-const leagueMark = (x) => (x ? x.groupLogo ?? (x.group === 'LG' ? null : x.leagueLogo) : null);
 function seasonCard() {
   const ups = D.upcoming || [], t = D.team || {}, lk = D.look || { c: ICE, img: D.logo };
-  const mark = leagueMark(IDX.seasons.find((x) => x.seasonId === D.season)), said = String(D.seasonLabel).startsWith(D.league);
+  const mark = IDX.seasons.find((x) => x.seasonId === D.season)?.leagueLogo, said = String(D.seasonLabel).startsWith(D.league);
   const chips = IDX.seasons.filter((x) => x.league === D.league).map((x) => `<button class="ss${x.seasonId === D.season ? ' on' : ''}" data-sid="${x.seasonId}">${esc(x.label)}</button>`).join('');
   let al = '';
   if (D.active) {
@@ -626,7 +623,8 @@ function renderPicker() {
   // in a team's Manage there is one team: its league needs no pill, unless it plays in several
   if (HOST) { $('chips').hidden = leaguesOf().length < 2; refit(); }
   const sel = IDX.seasons.find((x) => x.seasonId === curSeason);
-  const pill = (x, sub) => `<button class="chip${x.league === sel.league ? ' on' : ''}" data-sid="${x.seasonId}">${lgImg(x)}${esc(sub && x.shortName ? x.shortName : leagueLabel(x.league))}</button>`;
+  // the row on top is the league, its name and its logo (ITHL, not ITHL Sweat); the sub-menu and the banner say the division (elvis, Dec 28)
+  const pill = (x, sub) => `<button class="chip${x.league === sel.league ? ' on' : ''}" data-sid="${x.seasonId}">${lgImg(sub ? x : { leagueLogo: x.groupLogo ?? x.leagueLogo })}${esc(sub && x.shortName ? x.shortName : leagueLabel(sub ? x.league : x.group ?? x.league))}</button>`;
   const groups = pillGroups();
   // one sub-menu at a time: the family opened by hand, else the season's own
   const inFam = (g) => g.items.some((x) => x.league === sel.league);

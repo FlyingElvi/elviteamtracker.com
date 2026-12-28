@@ -127,6 +127,38 @@ h1:focus { outline: none; }
 .done, .problem { padding: 11px 14px; border-radius: 10px; border: 1px solid var(--ok); background: var(--bg-elev); }
 .problem { border-color: var(--bad); }
 
+/* A tournament (tournament.js): its phases as breadcrumbs, then what they allow. */
+.crumbs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 8px; font-size: 13.5px; font-weight: 600; }
+.crumbs li { display: flex; align-items: center; gap: 8px; color: var(--fg-dim); white-space: nowrap; }
+.crumbs li:not(:last-child)::after { content: ""; width: 6px; height: 6px; margin-right: 2px; border: solid var(--fg-dim); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); opacity: .7; }
+.crumbs .past { color: var(--ok); }
+.crumbs .now b { background: var(--accent); color: var(--on-accent); border-radius: 99px; padding: 2px 11px; }
+.crumbs b { font-weight: inherit; }
+.phase { margin-bottom: 20px; }
+.phase > p { margin: 10px 0 0; color: var(--fg-dim); }
+/* Who signed up: one line each, there can be thirty. */
+.people .club { padding: 8px 14px; min-height: 42px; }
+.people .club-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.counts { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius); }
+.counts > div { padding: 12px 16px; }
+.counts > div + div { border-left: 1px solid var(--line); }
+.counts strong { display: block; font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.counts span { color: var(--fg-dim); font-size: 13.5px; }
+.clock { padding: 16px 18px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--radius); }
+.clock strong { display: block; font-size: 19px; overflow-wrap: anywhere; }
+.clock span { color: var(--fg-dim); }
+.list > .choice + .choice, .list + .choice { margin-top: 8px; }
+.lead.under { margin: -6px 0 12px; font-size: 14px; }
+.choice.flat { cursor: default; }
+.choice.flat:hover { border-color: var(--line); }
+.score { flex: none; font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.done { white-space: pre-line; }
+.undo { display: block; margin-top: 8px; }
+.fix p.last { margin: 0; }
+.versus { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; margin-bottom: 20px; }
+.goals { overflow-wrap: anywhere; }
+.goals .in { text-align: center; font-size: 26px; font-weight: 700; }
+
 .sp-center { min-height: 80vh; display: grid; place-content: center; justify-items: center; text-align: center; gap: 10px; padding: 20px; }
 .sp-center h1 { margin: 0; font-size: 20px; }
 .sp-center p { margin: 0; max-width: 42ch; color: var(--fg-dim); }
@@ -136,5 +168,7 @@ h1:focus { outline: none; }
   .club { flex-wrap: wrap; }
   .club .club-main { flex: 1; }
   .club-acts { width: 100%; }
+  .people .club-acts { width: auto; }
   .club-acts .btn { flex: 1 1 auto; white-space: nowrap; }
 }
+#members-found { margin-top: 12px; }

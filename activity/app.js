@@ -1,5 +1,5 @@
 // The Discord Activity shell: who is here, in which server, and what they came
-// for: the server setup, or one team's weeks and lineups (the Manage page).
+// for: the server setup, its tournament, or one team's weeks and lineups (the Manage page).
 // Page -> Discord's proxy -> our site (these files) and our server (/id). The
 // page never says who it is: Discord gives it a one-time code, our server
 // checks that code and answers with a session.
@@ -12,6 +12,7 @@
   // Inside Discord the host is <application id>.discordsays.com, so the same
   // page serves the dev bot and the real one.
   var CLIENT_ID = (/^(\d+)\.discordsays\.com$/.exec(location.hostname) || [])[1];
+  var TOURNAMENT = -1;              // asked for in a team's place (the bot's ActivityTeams)
   var sdk = null;
   var session = null;
   // Discord's own strip covers the top of the page on a phone only (base.css).
@@ -97,19 +98,22 @@
         // What they clicked in Discord, else what this page showed before a
         // refresh, else the setup, or their team when they only run one.
         var kept = /^#team=(\d+)$/.exec(location.hash);
-        var wanted = who.asked ? who.asked.team : kept ? Number(kept[1]) : 0;
+        var wanted = who.asked ? who.asked.team : kept ? Number(kept[1]) : location.hash === '#tournament' ? TOURNAMENT : 0;
         var team = who.teams.filter(function (t) { return t.team === wanted; })[0];
         if (!team && !who.manager && who.teams.length === 1) team = who.teams[0];
-        watch(base, who.asked ? who.asked.at : 0, team ? team.team : 0);
+        var tournament = who.manager && wanted === TOURNAMENT;
+        watch(base, who.asked ? who.asked.at : 0, team ? team.team : tournament ? TOURNAMENT : 0);
         if (team) return manage(base, team);
         if (location.hash) clean();
+        if (tournament) history.replaceState(null, '', '#tournament');
         if (!who.manager && who.teams.length) return pickTeam(base, who.teams);
         return ServerPanel.mount(root, {
           crest: function (clubId) { return files + '/crest/' + clubId + '?server=' + sdk.guildId; },
-          setup: function () { return signedIn('GET', base + 'setup'); },
+          setup: function () { return signedIn('GET', base + (tournament ? 'tournament' : 'setup')); },
+          members: function (name) { return signedIn('GET', base + 'members?name=' + encodeURIComponent(name)); },
           search: function (name) { return signedIn('GET', base + 'search?name=' + encodeURIComponent(name)); },
           send: function (action, body) { return signedIn('POST', base + action, body); }
-        });
+        }, tournament);
       });
     }).catch(function (err) {
       if (err && err.status === 403) message('For managers', err.message);

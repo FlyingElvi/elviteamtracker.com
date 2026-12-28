@@ -55,7 +55,9 @@
     return 'Last post ' + d.toLocaleDateString('en-US', opts);
   }
 
-  function mount(root, api) {
+  // `tournament`: the server's tournament instead of its setup (tournament.js),
+  // on the same pieces. Its api.setup() answers the tournament.
+  function mount(root, api, tournament) {
     var data = null;
     var stack = [{ name: 'home' }];   // the screens, the last one shows
     var busy = false;
@@ -78,7 +80,7 @@
 
     function go(screen) { stack.push(screen); problem = note = null; draw(true); }
     function back() { stack.pop(); problem = note = null; draw(true); }
-    function show(screens) { stack = screens; problem = note = null; draw(true); }
+    function show(screens, text) { stack = screens; problem = null; note = text || null; draw(true); }
     function home(text) { stack = [{ name: 'home' }]; problem = null; note = text || null; draw(true); }
 
     // Sends, then hands over to `then`; a failure stays on the screen, with
@@ -320,9 +322,10 @@
       var box = document.getElementById('found');
       if (!box || top() !== state) return;
       box.replaceChildren.apply(box, (state.found || []).map(function (club) {
-        var here = data.clubs.some(function (c) { return String(c.clubId) === String(club.clubId); });
+        var here = !state.onpick && data.clubs.some(function (c) { return String(c.clubId) === String(club.clubId); });
         return choice(club.name, 'Club ID ' + club.clubId, function () {
-          go({ name: 'kind', add: { club: club, games: 'all' } });
+          if (state.onpick) state.onpick(club);
+          else go({ name: 'kind', add: { club: club, games: 'all' } });
         }, { badge: crest(club), disabled: here, tag: here ? 'Already here' : null });
       }));
       document.getElementById('found-note').textContent = state.note;
@@ -388,7 +391,7 @@
 
     function whichScreen(state) {
       setTimeout(function () { lens(state); });
-      return screen('Which club?', 'Type the start of its name, as it is in the game.',
+      return screen(state.title || 'Which club?', 'Type the start of its name, as it is in the game.',
         el('form.search', { onsubmit: function (e) { e.preventDefault(); if (!document.getElementById('lens').disabled) ask(state); } },
           el('input.in', { id: 'name', type: 'text', maxlength: '40', autocomplete: 'off', spellcheck: false, enterkeyhint: 'search',
             'aria-label': 'Club name', value: state.text, oninput: function (e) { type(state, e.target.value); } }),
@@ -607,13 +610,36 @@
     var SCREENS = { home: homeScreen, which: whichScreen, kind: kindScreen, rivalOf: rivalOfScreen, place: placeScreen,
       ready: readyScreen, added: addedScreen, edit: editScreen, editChannel: editChannelScreen, remove: removeScreen, fix: fixScreen,
       post: postScreen };
-    var kit = { el: el, badge: badge, crest: crest, crested: crested, choice: choice, button: button, screen: screen,
+    var kit = { radios: radios, note: function () { return note; }, homeState: function () { return stack[0]; }, el: el, badge: badge, crest: crest, crested: crested, choice: choice, button: button, screen: screen,
       go: go, back: back, show: show, home: home, run: run, draw: draw, channel: channel, channelPath: channelPath,
       channelList: channelList, roleList: roleList, where: where, recheck: recheck,
       data: function () { return data; }, busy: function () { return busy; } };
-    var leagueScreens = LeagueScreens(kit);
-    var lobbyScreens = LobbyScreens(kit);
-    Object.assign(SCREENS, leagueScreens.screens, lobbyScreens.screens);
+    var leagueScreens, lobbyScreens;
+    if (tournament) {
+      var play = TournamentScreens(kit, api);
+      Object.assign(SCREENS, play.screens);
+      look();
+    } else {
+      leagueScreens = LeagueScreens(kit);
+      lobbyScreens = LobbyScreens(kit);
+      Object.assign(SCREENS, leagueScreens.screens, lobbyScreens.screens);
+    }
+
+    // A tournament moves on without this page (sign-ups, picks, scores): its
+    // home reads it again, and is only drawn again when something changed.
+    function look() {
+      setTimeout(function () {
+        if (busy || document.hidden || !data || top().name !== 'home') { look(); return; }
+        var was = data;
+        api.setup().then(function (next) {
+          if (busy || data !== was) return;
+          var same = JSON.stringify(Object.assign({}, was, { done: null, log: null })) === JSON.stringify(Object.assign({}, next, { done: null, log: null }));
+          if (same) return;
+          data = next;
+          if (top().name === 'home') { note = null; draw(); }
+        }, function () { /* next time */ }).then(look);
+      }, data ? play.every() : 5000);
+    }
 
     function draw(moved) {
       var state = top();

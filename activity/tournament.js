@@ -472,19 +472,80 @@
       kit.go({ name: 'where', place: id, filter: '', then: then });
     }
 
-    function create() { need('signup', function () { kit.go({ name: 'what', s: { title: '', date: '', time: '', mode: '6s', rules: '' } }); }); }
+    function create() { need('signup', function () { kit.go({ name: 'what', s: { title: '', day: null, hour: 9, minute: 0, half: 'PM', zone: 'America/Toronto', mode: '6s', rules: '' } }); }); }
 
     function text(s, key, label, hint, max, changed) {
       return el('label.field', {}, label, el('input.in', { type: 'text', maxlength: String(max), autocomplete: 'off', placeholder: hint || '',
         value: s[key], oninput: function (e) { s[key] = e.target.value; if (changed) changed(); } }));
     }
 
+    // The sheet shows both as words: Friday Jan 8, 9:00 PM EST.
+    function dateText(s) {
+      return s.day ? s.day.toLocaleDateString('en-US', { weekday: 'long' }) + ' ' + s.day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+    }
+    function timeText(s) {
+      var zone = new Intl.DateTimeFormat('en-US', { timeZone: s.zone, timeZoneName: 'short' }).formatToParts(s.day || new Date())
+        .filter(function (p) { return p.type === 'timeZoneName'; })[0];
+      return s.hour + ':' + two(s.minute) + ' ' + s.half + (zone ? ' ' + zone.value : '');
+    }
+    function two(n) { return n < 10 ? '0' + n : String(n); }
+
+    // A month at a time, open until a day is picked. Noon, so no clock change moves a day.
+    function dateField(s, changed) {
+      var now = new Date();
+      var today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+      var shown = new Date((s.day || today).getFullYear(), (s.day || today).getMonth(), 1, 12);
+      var title = el('strong', { 'aria-live': 'polite' });
+      var days = el('div.days');
+      var before = el('button.turn', { type: 'button', 'aria-label': 'Month before', onclick: function () { turn(-1); } }, '‹');
+      var after = el('button.turn', { type: 'button', 'aria-label': 'Next month', onclick: function () { turn(1); } }, '›');
+      var month = el('div.cal', {}, el('div.month', {}, before, title, after), days);
+      var field = el('button.in.date', { type: 'button', onclick: function () { open(month.hidden); } });
+      function open(yes) { month.hidden = !yes; field.setAttribute('aria-expanded', String(yes)); }
+      function turn(by) { shown = new Date(shown.getFullYear(), shown.getMonth() + by, 1, 12); draw(); }
+      function draw() {
+        field.textContent = dateText(s) || 'Pick a day';
+        field.classList.toggle('empty', !s.day);
+        title.textContent = shown.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        before.disabled = shown <= today;
+        days.replaceChildren();
+        ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach(function (d) { days.append(el('span', { 'aria-hidden': 'true' }, d)); });
+        var last = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
+        for (var n = 1; n <= last; n++) days.append(day(new Date(shown.getFullYear(), shown.getMonth(), n, 12)));
+      }
+      function day(d) {
+        var picked = !!s.day && s.day.getTime() === d.getTime();
+        var b = el('button.day', { type: 'button', 'aria-pressed': String(picked),
+          'aria-label': d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
+          onclick: function () { s.day = d; draw(); open(false); field.focus(); changed(); } }, String(d.getDate()));
+        b.disabled = d < today;
+        if (d.getTime() === today.getTime()) b.classList.add('today');
+        if (d.getDate() === 1) b.style.gridColumnStart = d.getDay() + 1;
+        return b;
+      }
+      draw();
+      open(!s.day);
+      return el('div.field', { role: 'group', 'aria-label': 'Date' }, 'Date', field, month);
+    }
+
+    function timeField(s) {
+      function pick(key, label, options) {
+        return el('select.in', { 'aria-label': label, onchange: function (e) { s[key] = typeof s[key] === 'number' ? Number(e.target.value) : e.target.value; } },
+          options.map(function (o) { return el('option', { value: String(o[0]), selected: o[0] === s[key] }, o[1]); }));
+      }
+      var hours = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (h) { return [h, String(h)]; });
+      var minutes = [];
+      for (var m = 0; m < 60; m += 5) minutes.push([m, two(m)]);
+      return el('div.field', { role: 'group', 'aria-label': 'Time' }, 'Time', el('div.hours', {}, pick('hour', 'Hour', hours),
+        pick('minute', 'Minutes', minutes), pick('half', 'AM or PM', [['AM', 'AM'], ['PM', 'PM']]), pick('zone', 'Time zone', TIME_ZONES)));
+    }
+
     function whatScreen(at) {
       var s = at.s;
-      var next = button('Continue', 'go.big', function () { kit.go({ name: 'rules', s: s }); }, !s.title.trim());
+      function ready() { next.disabled = !s.title.trim() || !s.day; }
+      var next = button('Continue', 'go.big', function () { kit.go({ name: 'rules', s: s }); }, !s.title.trim() || !s.day);
       return screen('What’s it called, and when is it?', 'It goes at the top of the sign-up sheet.',
-        text(s, 'title', 'Name', 'Friday Frenzy', 80, function () { next.disabled = !s.title.trim(); }),
-        text(s, 'date', 'Date', 'Friday Jan 8', 80), text(s, 'time', 'Time', '9:00 PM EST', 80), next);
+        text(s, 'title', 'Name', 'Friday Frenzy', 80, ready), dateField(s, ready), timeField(s), next);
     }
 
     function rulesScreen(at) {
@@ -503,9 +564,11 @@
 
     function readyNewScreen(at) {
       var s = at.s;
-      return screen('All good?', null, facts([['Name', s.title.trim()], ['When', [s.date.trim(), s.time.trim()].filter(Boolean).join(', ')],
+      return screen('All good?', null, facts([['Name', s.title.trim()], ['When', dateText(s) + ', ' + timeText(s)],
         ['Format', s.mode === '3s' ? '3 on 3' : '6 on 6'], ['Restrictions', s.rules.trim()], ['Sign-ups', kit.where(place('signup'))]]),
-        button(kit.busy() ? 'Creating…' : 'Create it and open the sign-ups', 'go.big', function () { send('create', s); }));
+        button(kit.busy() ? 'Creating…' : 'Create it and open the sign-ups', 'go.big', function () {
+          send('create', { title: s.title, date: dateText(s), time: timeText(s), mode: s.mode, rules: s.rules });
+        }));
     }
 
     // The same sums as the server's: an odd number of teams plays an even number of games.

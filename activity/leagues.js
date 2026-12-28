@@ -30,6 +30,8 @@
     return days.map(function (d) { return days.length > 2 ? DAYS[d - 1].slice(0, 3) : DAYS[d - 1]; }).join(', ');
   }
 
+  window.TIME_ZONES = ZONES;
+
   window.LeagueScreens = function (kit) {
     var el = kit.el;
     var choice = kit.choice;

@@ -115,9 +115,10 @@ html.app .mlg .top{padding-top:10px}
 .mlg .hl img{width:100%;height:100%;object-fit:contain}
 .mlg .hl b{font-size:38px;color:#fff}
 .mlg .hw{min-width:0;flex:1;color:color-mix(in srgb,var(--tc) 28%,#fff)}
-.mlg .hk{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;overflow-wrap:anywhere}
+.mlg .hk{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;overflow-wrap:anywhere}
+.mlg .hk img{flex:none;width:30px;height:30px;object-fit:contain}
 .mlg .hn{overflow-wrap:anywhere;font-size:23px;font-weight:800;line-height:1.1;margin-top:3px;color:#fff;text-shadow:0 2px 3px rgba(0,0,0,.45);text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .mlg .hn.long{font-size:18px}
 .mlg .hr{font-size:32px;font-weight:800;line-height:1.15;margin-top:2px;color:#fff;text-shadow:0 2px 3px rgba(0,0,0,.45)}
 .mlg .hg{font-size:12px;letter-spacing:.06em}
-@media (min-width:700px){.mlg .hero{gap:20px;padding-top:62px;padding-bottom:20px}.mlg .hl{width:116px;height:116px}.mlg .hn{overflow-wrap:anywhere;font-size:30px}.mlg .hn.long{font-size:23px}.mlg .hr{font-size:40px}}
+@media (min-width:700px){.mlg .hk img{width:40px;height:40px}.mlg .hero{gap:20px;padding-top:62px;padding-bottom:20px}.mlg .hl{width:116px;height:116px}.mlg .hn{overflow-wrap:anywhere;font-size:30px}.mlg .hn.long{font-size:23px}.mlg .hr{font-size:40px}}

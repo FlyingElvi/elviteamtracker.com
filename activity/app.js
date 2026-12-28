@@ -208,7 +208,7 @@
     var tree = box.attachShadow({ mode: 'open' });
     var css = document.createElement('link');
     css.rel = 'stylesheet';
-    css.href = 'seasons.css?v=39';
+    css.href = 'seasons.css?v=40';
     var deck = document.createElement('div');
     var host = window.SeasonsHost = { root: deck, call: window.ManageHost.call };
     return new Promise(function (done, failed) {
@@ -216,7 +216,7 @@
       css.onload = function () {
         var app = document.createElement('script');
         app.type = 'module';
-        app.src = 'seasons.js?v=39';
+        app.src = 'seasons.js?v=40';
         app.onload = function () { done(host); };
         app.onerror = failed;
         document.body.append(app);

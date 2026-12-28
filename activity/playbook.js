@@ -48,10 +48,26 @@ document.body.insertAdjacentHTML('afterbegin', `<div class="app">
         <select id="lib"></select>
         <button id="btnSave">Save</button>
       </div>
+      <div id="whose" class="whose" hidden>
+        <span id="whoseText"></span>
+        <select id="share" hidden title="What your team may do with your play">
+          <option value="view">view it</option>
+          <option value="edit">view and edit it</option>
+        </select>
+      </div>
       <div class="row">
         <button id="btnNew">New</button>
         <button id="btnDemo">Demo</button>
+        <button id="btnClone" title="A copy of this play under your name, yours to change">Clone</button>
         <button id="btnDelPlay">Delete saved</button>
+      </div>
+      <div id="delWarn" class="warn" role="alert" hidden>
+        <b>&#9888; This is not your play</b>
+        <span id="delWarnText"></span>
+        <div class="row">
+          <button id="btnDelSure" class="danger"></button>
+          <button id="btnDelKeep">Keep it</button>
+        </div>
       </div>
       <div id="saved" class="beta" role="status"></div>
       <div class="beta" id="where"></div>
@@ -1851,11 +1867,14 @@ cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
 
 // ---------------------------------------------------------------- saved plays
-// The team's plays, from the server: {manager, plays: [{id, name, play, rev, by, can, at}]}.
+// The team's plays, from the server: {manager, plays: [{id, name, play, rev, by, mine, share, edit, del, at}]}.
+// A play is its author's (Dec 28): the team looks at it, and changes it only
+// when he shares it to edit (share). Anyone clones it to make his own. He
+// deletes it, and so can a manager (del), after a warning that it isn't his.
 // Null when they can't be had, and then `away` says why: 'device' (no club, or
 // not signed in: this browser keeps them, as it did before Dec 26), 'signin'
 // (the same, and a sign-in would change it), 'wait' or 'error'.
-let book = null, away = CLUB || HOST ? 'wait' : 'device', whyNot = '', sending = false, sureT = 0;
+let book = null, away = CLUB || HOST ? 'wait' : 'device', whyNot = '', sending = false, sureT = 0, warn = 0;
 // What is on the ice came from this saved play: {name, rev}. Saving over it needs its rev.
 let opened = null;
 function lib() { try { return JSON.parse(localStorage.getItem(KEY('lib')) || '{}'); } catch (e) { return {}; } }
@@ -1864,7 +1883,7 @@ const onDevice = () => !book && away !== 'wait' && away !== 'error';
 const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 function savedPlays() {
   if (book) return book.plays;
-  return onDevice() ? Object.entries(lib()).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([name, p]) => ({ name, play: p, can: true })) : [];
+  return onDevice() ? Object.entries(lib()).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([name, p]) => ({ name, play: p, mine: true, edit: true, del: true })) : [];
 }
 const savedNamed = n => savedPlays().find(p => same(p.name, n));
 function setOpened(p) {
@@ -1926,16 +1945,49 @@ function failed(e, what) {
   else say(e.status ? e.message : what + ': no answer from the server. Try again in a moment.', true);
   if (e.status === 409 || e.status === 404) loadBook();
 }
-// The first press asks, the second one does it: a team's play is not only yours.
-async function deletePlay() {
+// The first press asks, the second one does it. Somebody else's play (a
+// manager's right) takes more than a second press: a warning that says whose
+// it is, and a button of its own (sure = that button).
+async function deletePlay(sure) {
   const p = savedNamed(play.name);
-  if (!p || !p.can || sending || tour) return;
-  if (!sureT) { sureT = setTimeout(() => { sureT = 0; refreshUI(); }, 4000); refreshUI(); return; }
-  clearTimeout(sureT); sureT = 0;
+  if (!p || !p.del || sending || tour) return;
+  if (book && !p.mine) {
+    if (sure !== true || warn !== p.id) { warn = p.id; refreshUI(); return; }
+    warn = 0;
+  } else {
+    if (!sureT) { sureT = setTimeout(() => { sureT = 0; refreshUI(); }, 4000); refreshUI(); return; }
+    clearTimeout(sureT); sureT = 0;
+  }
   if (!book) { const l = lib(); delete l[p.name]; setLib(l); say('Deleted.'); refreshUI(); return; }
   sending = true; refreshUI();
   try { book = await call('POST', '/me/plays/delete', { id: p.id }); setOpened(null); say('Deleted. It is still on the rink until you open another.'); }
   catch (e) { failed(e, 'Not deleted'); }
+  sending = false; refreshUI();
+}
+// Somebody else's play can't be changed, unless he shares it to edit: a clone
+// can. What is on the rink takes a name nobody has, and the next Save makes it
+// a play of your own.
+function clonePlay() {
+  if (sending || tour || anim || !savedNamed(play.name)) return;
+  const base = ((play.name || '').trim() || 'Untitled').replace(/ \(copy( \d+)?\)$/, '');
+  let name, n = 1;
+  do { const tail = n === 1 ? ' (copy)' : ' (copy ' + n + ')'; name = base.slice(0, 60 - tail.length).trim() + tail; n++; } while (savedNamed(name));
+  play.name = name; setOpened(null); commit();
+  say('This copy is yours: change it, then Save.');
+}
+// The author says what his team may do with his play. The play goes as it
+// was saved, not as it stands on the rink: this changes the sharing alone.
+async function sharePlay(share) {
+  const p = savedNamed(play.name);
+  if (!book || !p || !p.mine || sending || tour) return;
+  sending = true; refreshUI();
+  try {
+    const out = await call('POST', '/me/plays', { name: p.name, play: p.play, rev: p.rev, share });
+    book = out;
+    const q = out.plays.find(x => x.id === out.saved);
+    if (q && opened && same(opened.name, q.name)) setOpened(q);   // the next Save goes over this version
+    say(share === 'edit' ? 'Your team can now change this play.' : 'Your team can only look at this play now.');
+  } catch (e) { failed(e, 'Not changed'); }
   sending = false; refreshUI();
 }
 // The plays this browser kept before the team had a place for them.
@@ -1962,11 +2014,30 @@ function refreshBook() {
   sel.replaceChildren(new Option(wait ? 'Loading the plays...' : 'Saved plays (' + list.length + ')', ''),
     ...list.map((x, i) => new Option(x.name + (x.by ? ' (' + x.by + ')' : ''), i)));
   sel.disabled = sending || !!anim;
-  $('btnSave').disabled = sending || wait || !!anim;
+  const locked = !!book && !!p && !p.edit, who = p && p.by ? p.by : 'Somebody else';   // somebody's play, shared to view
+  $('btnSave').disabled = sending || wait || !!anim || locked;
   $('btnSave').textContent = away === 'error' && !book ? 'Try again' : 'Save';
-  $('btnSave').classList.toggle('primary', !!opened && !!p && same(opened.name, play.name) && JSON.stringify(p.play) !== JSON.stringify(play));
-  $('btnDelPlay').disabled = sending || !p || !p.can || !!anim;
+  $('btnSave').title = locked ? who + ' shares this play to view. Clone it to change your own copy.' : '';
+  $('btnSave').classList.toggle('primary', !locked && !!opened && !!p && same(opened.name, play.name) && JSON.stringify(p.play) !== JSON.stringify(play));
+  $('btnClone').disabled = sending || !p || !!anim;
+  $('btnClone').classList.toggle('primary', locked);
+  $('btnDelPlay').disabled = sending || !p || !p.del || !!anim;
   $('btnDelPlay').textContent = sureT ? 'Sure? Delete it' : 'Delete saved';
+  $('btnDelPlay').title = p && !p.del ? 'Only ' + who + ' or a manager can delete this play' : '';
+  $('whose').hidden = !book || !p;
+  if (book && p) {
+    $('whoseText').textContent = p.mine ? 'Your play. Your team can'
+      : who + '\'s play, shared to ' + (p.edit ? 'edit: Save changes it for the team.' : 'view. Clone it to change your own copy.');
+    $('share').hidden = !p.mine; $('share').disabled = sending || !!anim;
+    if (document.activeElement !== $('share')) $('share').value = p.share === 'edit' ? 'edit' : 'view';
+  }
+  if (warn && (!book || !p || p.id !== warn || p.mine || !!anim)) warn = 0;
+  $('delWarn').hidden = !warn;
+  if (warn) {
+    $('delWarnText').textContent = who + ' made "' + p.name + '". Deleting it takes it away from ' + who
+      + ' and from the whole team, and there is no undo.';
+    $('btnDelSure').textContent = 'Delete ' + who + '\'s play'; $('btnDelSure').disabled = sending;
+  }
   const w = $('where');
   if (book) w.textContent = 'Beta: these plays are the team\'s. Its players and managers see them.';
   else if (wait) w.textContent = 'Beta';
@@ -2123,7 +2194,11 @@ $('btnPng').onclick = exportPng;
 $('btnNew').onclick = () => { setOpened(null); say(''); setPlay(newPlay()); };
 $('btnDemo').onclick = () => { setOpened(null); say(''); setPlay(demoPlay()); };
 $('btnSave').onclick = () => { if (away === 'error' && !book) { away = 'wait'; refreshUI(); loadBook(); } else savePlay(); };
-$('btnDelPlay').onclick = deletePlay;
+$('btnDelPlay').onclick = () => deletePlay();
+$('btnDelSure').onclick = () => deletePlay(true);
+$('btnDelKeep').onclick = () => { warn = 0; refreshUI(); };
+$('btnClone').onclick = clonePlay;
+$('share').onchange = e => { e.target.blur(); sharePlay(e.target.value); };
 $('btnMove').onclick = moveToTeam;
 $('lib').onchange = e => { const p = savedPlays()[e.target.value]; if (p && e.target.value !== '') openPlay(p); };
 $('speed').onchange = e => { play.speed = parseFloat(e.target.value); commit(); };

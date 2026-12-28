@@ -34,6 +34,14 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#1b1200;font-
 .panel h1 .back:hover{color:var(--text)}
 .panel h1 [hidden]{display:none}
 .beta{color:var(--mute);font-size:12px}
+/* whose play this is and how it is shared; the warning before a manager deletes somebody's */
+.whose{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px}
+.whose select{padding:3px 6px;font-size:12.5px}
+.whose[hidden],.whose [hidden],.warn[hidden]{display:none}
+.warn{border:2px solid #ff5a52;background:#3a1512;color:#ffd9d6;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.4}
+.warn b{display:block;font-size:15px;color:#fff;margin-bottom:4px}
+.warn .row{margin-top:10px}
+button.danger{background:#d93a31;border-color:#d93a31;color:#fff;font-weight:700}
 .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .box h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0}
 .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}

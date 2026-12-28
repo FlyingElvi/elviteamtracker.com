@@ -81,8 +81,8 @@
         set.some(function (t) { return t.leagueId; }) && el('p.hint', {}, NIGHT_TEXT));
     }
 
-    var NIGHT_TEXT = 'Night Report: after each league night, the bot tells its league games, read aloud by an AI voice, '
-      + 'where your scores go. When someone live-streams the night with the bot, it’s more detailed: '
+    var NIGHT_TEXT = 'Night Report: after each league night, the bot tells its league games where your scores go. '
+      + 'When someone live-streams the night with the app, it’s a more detailed report: '
       + 'goal by goal, the turning points, the comebacks.';
 
     // The League Night Report (Dec 28): the night's league games told and read aloud where the

@@ -63,18 +63,18 @@
 
     function homeSection() {
       var all = teams();
-      var set = all.filter(function (t) { return configured(t) || auto(t); });
+      var set = all.filter(configured);
       return el('section', {}, el('h2', {}, 'Leagues'),
         (!all.length || waiting().length > 0) && choice(set.length ? 'Set up another team' : 'Play in a league',
           !all.length ? 'Add your own team first, then pick its league.'
             : 'Weekly availability, lineups and a management panel for your team.',
           another, { disabled: !all.length }),
         set.length > 0 && el('ul.clubs', {}, set.map(function (t) {
-          // A team we know the league of, not set up here (Dec 28): its card, its Night Report,
+          // A team with only its league (linked from the admin, Dec 28): its card, its Night Report,
           // and the panel waiting for the setup.
-          if (!configured(t)) {
-            return el('li.club', {}, logo({ icon: t.knownIcon }, t.knownLeague),
-              el('div.club-main', {}, el('strong', {}, t.name), el('small', {}, t.knownLeague),
+          if (linkedOnly(t)) {
+            return el('li.club', {}, logo(t, t.league || t.name),
+              el('div.club-main', {}, el('strong', {}, t.name), el('small', {}, t.league),
                 el('small', {}, 'Availability and lineups not set up')),
               el('div.club-acts', {},
                 el('div.acts-row', {}, button('Post Management Panel', '', null, true)),
@@ -88,11 +88,13 @@
                 button('Post Management Panel', '', function () { postPanel(t); })),
               el('div.acts-row', {}, t.leagueId && nightButton(t), button('Change', '', function () { start(t); }))));
         })),
-        set.some(function (t) { return t.leagueId || auto(t); }) && el('p.hint', {}, NIGHT_TEXT));
+        set.some(function (t) { return t.leagueId; }) && el('p.hint', {}, NIGHT_TEXT));
     }
 
-    // In a league we know (its team in the league's list), and its scores get posted here.
-    function auto(t) { return !configured(t) && !!t.knownLeagueId && !!t.scoresPosted; }
+    // In its league, none of its channels set yet.
+    function linkedOnly(t) {
+      return !!t.leagueId && !t.availabilityChannelId && !t.lineupChannelId && !t.managementChannelId;
+    }
 
     var NIGHT_TEXT = 'Night Report: after each league night, the bot tells its league games where your scores go. '
       + 'When someone live-streams the night with the app, it’s a more detailed report: '
@@ -142,7 +144,7 @@
     function from(team) {
       function kept(id) { return kit.channel(id) ? id : null; }
       return { team: team,
-        league: leagues().filter(function (l) { return l.leagueId === (team.leagueId || team.knownLeagueId); })[0] || null,
+        league: leagues().filter(function (l) { return l.leagueId === team.leagueId; })[0] || null,
         channels: { availability: kept(team.availabilityChannelId), lineups: kept(team.lineupChannelId),
           management: kept(team.managementChannelId) },
         roles: team.roleIds.filter(function (id) { return kit.data().roles.some(function (r) { return r.id === id; }); }) };

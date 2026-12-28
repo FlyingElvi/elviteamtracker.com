@@ -85,8 +85,11 @@ document.body.insertAdjacentHTML('afterbegin', `<div class="app">
     <div class="box near">
       <h2>Selection</h2>
       <div id="selName" class="mute">Nothing selected</div>
+      <input type="text" id="labText" maxlength="24" placeholder="The label's word" hidden>
       <div class="row">
         <button id="btnClearMove">Clear this step's move</button>
+        <button id="btnClearLab" hidden title="The label stops showing from this step on">Clear label</button>
+        <button id="btnKeepLab" hidden title="The label shows to the end of the play again">Keep to the end</button>
         <button id="btnRemove">Remove</button>
       </div>
     </div>
@@ -169,7 +172,7 @@ const KINDS = {
   O:  { color: '#1d3557' },
   X:  { color: '#5f6b7a' },
 };
-const PALETTE = ['LW', 'C', 'RW', 'LD', 'RD', 'G', 'O', 'X', 'PUCK'];
+const PALETTE = ['LW', 'C', 'RW', 'LD', 'RD', 'G', 'O', 'X', 'PUCK', 'LABEL'];
 
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
@@ -185,7 +188,7 @@ let view = 'board';   // 'board' = top-down editor, 'table' = table hockey camer
 let tour = null;      // "How it works" is running: the page is working a scratch play by itself
 
 function newPlay() {
-  return { name: 'New play', zone: 'off', speed: 1.4, nextId: 1, tokens: [], steps: [{ moves: {}, note: '' }] };
+  return { name: 'New play', zone: 'off', speed: 1.4, nextId: 1, tokens: [], steps: [{ moves: {}, note: '' }], labels: [] };
 }
 
 function demoPlay() {
@@ -223,20 +226,40 @@ const pauseSecs = s => Math.max(0.5, Math.min(15, +s.pause || 3));
 // The steps, in order, that make the picture at the end of step k: after a
 // rewind to step 1, steps 2 and 3 no longer count. A rewind that names a step
 // its own take does not have goes back to the nearest one before it.
-function chainOf(k) {
+function chainOf(k) { return lineOf(k).filter(j => !special(j)); }
+// The same with the pauses and the rewinds in it: every step still standing
+// at the end of step k. A rewind takes out what came after the step it goes
+// back to, and stands in the line itself.
+function lineOf(k) {
   let c = [0];
   for (let j = 1; j <= k && j < play.steps.length; j++) {
-    const s = play.steps[j];
-    if (isRewind(s)) { let i = c.length - 1; while (i > 0 && c[i] > s.rewind) i--; c = c.slice(0, i + 1); }
-    else if (!isPause(s)) c.push(j);
+    if (isRewind(play.steps[j])) {
+      let i = c.length - 1; while (i > 0 && (c[i] > play.steps[j].rewind || special(c[i]))) i--;
+      c = c.slice(0, i + 1);
+    }
+    c.push(j);
   }
   return c;
 }
+// LABELS (Dec 28): a word pinned to a spot of the ice ("Cut", "Screen"), kept
+// in play.labels as {id, text, x, y, from, to?}. It shows from the step it was
+// put down in (from) until a later step clears it (to), and it goes with those
+// steps when a rewind takes them back.
+const isLab = id => typeof id === 'string' && id[0] === 'L';
+const labsOf = () => { const l = (play.whole || play).labels; return Array.isArray(l) ? l : []; };
+const labOf = id => labsOf().find(l => l && l.id === id) || null;
+const labText = l => String(l.text == null ? '' : l.text).trim().slice(0, 24) || 'Label';
+// The labels that show once the steps for which on(step) is true have been played.
+function labsWhen(on) {
+  return labsOf().filter(l => l && Number.isFinite(l.x) && Number.isFinite(l.y) && on(l.from) && !(l.to != null && on(l.to)));
+}
+function labsAt(k) { const line = lineOf(k); return labsWhen(j => line.includes(j)); }
 // A take (see buildShow) is one straight run of steps: only the play as it is
 // edited can branch.
 const branchy = () => !play.lin && play.steps.some(isRewind);
 // Steps are numbered for the people who read them: a pause and a rewind have no number.
 function stepNo(k) { let n = 0; for (let j = 1; j <= k && j < play.steps.length; j++) if (!special(j)) n++; return n; }
+function stepName(k) { return k === 0 ? 'Setup' : isPause(play.steps[k]) ? 'a pause' : isRewind(play.steps[k]) ? 'a rewind' : 'step ' + stepNo(k); }
 function rewName(k) { const c = chainOf(k), t = c[c.length - 1]; return t ? 'step ' + stepNo(t) : 'the start'; }
 function pos(id, k) {
   k = Math.min(k, play.steps.length - 1);
@@ -545,10 +568,67 @@ function drawArrows(k, alpha) {
   }
   ctx.restore();
 }
+// A label on the board: a ring on its spot, its word in a pill next to it
+// (above, or below near the top boards). labBox = that pill, in feet.
+const LAB_FONT = '700 26px system-ui, "Segoe UI", sans-serif';
+function rrect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function labBox(l) {
+  ctx.save(); ctx.font = LAB_FONT; const w = ctx.measureText(labText(l)).width; ctx.restore();
+  const hw = (w / 2 + 12) / FT, hh = 20 / FT, up = l.y > 9 ? -1 : 1;
+  return { x: Math.max(hw + 0.5, Math.min(RINK_W - hw - 0.5, l.x)), y: l.y + up * (hh + 1.8), hw, hh };
+}
+function drawLabel(l, alpha) {
+  const b = labBox(l), X = v => M + v * FT;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha;
+  ctx.beginPath(); ctx.arc(X(l.x), X(l.y), 9, 0, 2 * Math.PI);
+  ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#ff9f1c'; ctx.stroke();
+  rrect(X(b.x - b.hw), X(b.y - b.hh), 2 * b.hw * FT, 2 * b.hh * FT, 9);
+  ctx.fillStyle = '#16212e'; ctx.fill(); ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.font = LAB_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+  ctx.fillText(labText(l), X(b.x), X(b.y) + 1);
+  ctx.restore();
+}
+// The label under a click or a tap, among those showing at the current step.
+function labelHit(p, grow) {
+  const ls = labsAt(cur);
+  for (let i = ls.length - 1; i >= 0; i--) {
+    const l = ls[i], b = labBox(l);
+    if (dist(p, l) < 1.5 + grow || (Math.abs(p.x - b.x) < b.hw + grow / 2 && Math.abs(p.y - b.y) < b.hh + grow / 2)) return l;
+  }
+  return null;
+}
+// On the table the word is painted on the ice, lying flat: through the camera
+// it leans back like the face-off circles do. Over the few feet of a word the
+// perspective is as good as a plain skew, which a canvas can draw.
+function drawTableLabels(labs) {
+  for (const { l, a } of labs) {
+    const O = proj(l.x, l.y, 0); if (!(O.zc > 5)) continue;
+    const E = proj(l.x + 1, l.y, 0), U = proj(l.x, l.y - 1, 0);   // one foot to the right, one foot up ice
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.setTransform(E.x - O.x, E.y - O.y, O.x - U.x, O.y - U.y, O.x, O.y);
+    ctx.beginPath(); ctx.arc(0, 0, 1.1, 0, 2 * Math.PI);
+    ctx.fillStyle = 'rgba(255,159,28,.25)'; ctx.fill(); ctx.lineWidth = 0.4; ctx.strokeStyle = '#ff9f1c'; ctx.stroke();
+    ctx.scale(0.1, 0.1);                                          // tenths of a foot: a 4 ft word is a 40 px font
+    ctx.font = '800 40px system-ui, "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    const below = l.y <= 9;                                       // by the far boards the word goes on the near side
+    ctx.textBaseline = below ? 'top' : 'alphabetic';
+    const y = below ? 20 : -20;
+    ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.strokeText(labText(l), 0, y);
+    ctx.fillStyle = '#12202f'; ctx.fillText(labText(l), 0, y);
+    ctx.restore();
+  }
+}
 function drawSelection(k) {
   if (!sel) return;
   ctx.save(); ctx.strokeStyle = '#ff9f1c'; ctx.lineWidth = 0.3; ctx.setLineDash([0.9, 0.7]);
-  if (sel === 'puck') {
+  if (isLab(sel)) {
+    const l = labsAt(k).find(x => x.id === sel);
+    if (l) { const b = labBox(l); ctx.strokeRect(b.x - b.hw - 0.6, b.y - b.hh - 0.6, 2 * b.hw + 1.2, 2 * b.hh + 1.2); }
+  } else if (sel === 'puck') {
     const p = puckRest(k); if (p) { ctx.beginPath(); ctx.arc(p.x, p.y, 1.9, 0, 2 * Math.PI); ctx.stroke(); }
   } else {
     const p = pos(sel, k); if (p) { ctx.beginPath(); ctx.arc(p.x, p.y, TOK_R + 1, 0, 2 * Math.PI); ctx.stroke(); }
@@ -793,6 +873,7 @@ function frameCamera() {
       for (const id in s.moves) keep(s.moves[id].x, s.moves[id].y, 7);
       const pk = s.puck; if (pk && !pk.c) keep(pk.x, pk.y, 4);
     }
+    for (const l of labsOf()) if (l && Number.isFinite(l.x) && Number.isFinite(l.y)) keep(l.x, l.y, 6);
   } else {
     if (off) keep(0, near, 0);
     for (const p of boardOutline()) { const y = ry(p[1]); if (y >= far && y <= near) keep(p[0], y, 0); }
@@ -1231,6 +1312,7 @@ function renderTable(o) {
   drawWalls(false);
   if (!defZone) drawGoalLight(goal);   // behind the net at the far end; in the D zone it is on our own glass, drawn last
   if (o.editor || $('arrows').checked) drawSlots(k, o.editor ? 0.7 : 0.4);
+  drawTableLabels(labsShown(o));
   // Everything standing on the ice, far to near (d = distance from the camera).
   const items = [{ d: R(42.5, 11, 0).zc, draw: () => drawTableNet(goal) }];
   for (const tok of play.tokens) {
@@ -1271,6 +1353,7 @@ function render(o) {
     }
     for (const tok of play.tokens) drawToken(tok, pos(tok.id, k), 1);
     const pr = puckRest(k); if (pr) drawPuck(pr, 1);
+    labsShown(o).forEach(x => drawLabel(x.l, x.a));   // a note on the drawing: over the pieces
     if (!o.clean) drawSelection(k);
   } else {
     if ($('arrows').checked) drawArrows(k, 0.4);
@@ -1282,9 +1365,13 @@ function render(o) {
       drawToken(tok, p, 1);
     }
     const pp = puckAt(k, o.t); if (pp) drawPuck(pp, 1);
+    labsShown(o).forEach(x => drawLabel(x.l, x.a));
   }
   drawStrip(o);
 }
+// The labels of a frame, each with how solid it is (a): the editor shows those
+// of its step, a playback frame is told which ones (paint works it out).
+const labsShown = o => o.labs || (o.editor ? labsAt(o.k).map(l => ({ l, a: 1 })) : []);
 // A pause's note, in big over the picture (screen pixels, any view).
 function drawCaption(text, alpha) {
   text = (text || '').trim(); if (!text || alpha <= 0) return;
@@ -1349,15 +1436,15 @@ function makeTake(chain) {
     lin: true, map: chain, whole: play, memo: {} };
 }
 function buildShow() {
-  const takes = []; let tk = { chain: [0], start: 0, marks: [] };
+  const takes = []; let tk = { chain: [0], line: [0], start: 0, marks: [] };
   for (let j = 1; j < play.steps.length; j++) {
     const s = play.steps[j];
     if (isRewind(s)) {
       let i = tk.chain.length - 1; while (i > 0 && tk.chain[i] > s.rewind) i--;
       tk.end = { step: j, to: i }; takes.push(tk);
-      tk = { chain: tk.chain.slice(0, i + 1), start: i, marks: [], cut: true };
-    } else if (isPause(s)) tk.marks.push({ at: tk.chain.length - 1, step: j });
-    else tk.chain.push(j);
+      tk = { chain: tk.chain.slice(0, i + 1), line: tk.line.filter(e => e <= tk.chain[i]).concat(j), start: i, marks: [], cut: true };
+    } else if (isPause(s)) { tk.marks.push({ at: tk.chain.length - 1, step: j }); tk.line.push(j); }
+    else { tk.chain.push(j); tk.line.push(j); }
   }
   takes.push(tk);
   const segs = [], d = play.speed, still = i => i < 1 ? 0 : LEAD + (i - 1) * (d + GAP) + d;
@@ -1365,12 +1452,14 @@ function buildShow() {
   for (const t of takes) {
     const take = makeTake(t.chain), m = t.chain.length - 1;
     let a = still(t.start), first = segs.length;
+    take.line = t.line; take.markTau = {};   // for the labels: every step of the take, and when each pause comes
     // Picked up in the middle of the play: a beat on the picture before it goes on (from the start, the lead-in is that beat).
     if (t.cut && t.start > 0) add({ take, a, b: a, dur: REW_BEAT });
     for (const mk of t.marks) {
       const b = Math.max(a, still(mk.at));
       add({ take, a, b, dur: b - a });
       add({ take, a: b, b, dur: pauseSecs(play.steps[mk.step]), hold: mk.step });
+      take.markTau[mk.step] = b;
       a = b;
     }
     if (t.end) {
@@ -1388,6 +1477,17 @@ function buildShow() {
   return { segs, total: T };
 }
 const showTime = () => buildShow().total;
+// The labels of a playback frame: those whose step has begun by then in the
+// take being played (a rewind passes back over them, and they go). One that
+// begins in the step being played comes in over the first part of it.
+const LAB_IN = 0.2;
+function labsInFrame(take, fr, tau) {
+  const on = j => j === 0 || (take.line.includes(j) && (
+    isRewind(play.steps[j]) ? true
+      : isPause(play.steps[j]) ? take.markTau[j] == null || tau >= take.markTau[j] - 1e-6
+        : take.map.indexOf(j) <= fr.k));
+  return labsWhen(on).map(l => ({ l, a: l.from > 0 && take.map[fr.k] === l.from ? Math.min(1, fr.t / LAB_IN) : 1 }));
+}
 // The frozen last frame of a rewind, to dissolve into the take that follows.
 const mixCv = document.createElement('canvas');
 function paint(T) {
@@ -1407,8 +1507,8 @@ function paint(T) {
   try {
     const fr = frameAt(tau);
     k = sg.hold != null ? sg.hold : sg.rew != null ? sg.rew : sg.take.map[fr.k];
-    play = whole; const strip = stripFor(k); play = sg.take;
-    render({ k: fr.k, t: fr.t, tau, progress: sh.total ? T / sh.total : 1, strip });
+    play = whole; const strip = stripFor(k), labs = labsInFrame(sg.take, fr, tau); play = sg.take;
+    render({ k: fr.k, t: fr.t, tau, progress: sh.total ? T / sh.total : 1, strip, labs });
   } finally { play = whole; }
   if (sg.hold != null) drawCaption(play.steps[sg.hold].note, Math.min(T - sg.t0, sg.t0 + sg.dur - T) / CAP_FADE);
   if (sg.rew != null) drawRewindMark(T);
@@ -1518,6 +1618,15 @@ function setView(v) {
 
 function place(kind, p) {
   p = clampPt(p);
+  if (kind === 'LABEL') {
+    // A label belongs to the step it is put down in: it shows from there on.
+    if (!Array.isArray(play.labels)) play.labels = [];
+    const id = 'L' + play.nextId++;
+    play.labels.push({ id, text: 'Cut', x: p.x, y: p.y, from: cur });
+    sel = id; armed = null; commit();
+    $('labText').focus(); $('labText').select();   // its word is the next thing to type
+    return;
+  }
   if (kind === 'PUCK') {
     if (puckState(0)) return;
     const near = nearestToken(p, cur, 3.4);
@@ -1535,7 +1644,8 @@ function place(kind, p) {
 }
 function removeSelected() {
   if (!sel || anim) return;
-  if (sel === 'puck') { play.steps.forEach(s => delete s.puck); }
+  if (isLab(sel)) play.labels = labsOf().filter(l => l && l.id !== sel);
+  else if (sel === 'puck') { play.steps.forEach(s => delete s.puck); }
   else {
     const id = sel;
     play.steps.forEach((s, k) => { if (s.puck && s.puck.c === id) { const p = pos(id, k); s.puck = { x: p.x + PUCK_OFF.x, y: p.y + PUCK_OFF.y }; } });
@@ -1553,13 +1663,24 @@ function clearMove() {
   if (sel === 'puck') delete play.steps[cur].puck; else delete play.steps[cur].moves[sel];
   commit();
 }
+// A label stops showing from the current step on ("Clear label"), or shows to
+// the end again. Cleared in the very step it was put down in, it is gone.
+function clearLabel() {
+  const l = isLab(sel) && labOf(sel); if (!l || anim) return;
+  if (cur === l.from) { removeSelected(); return; }
+  l.to = cur; sel = null; commit();
+}
+function keepLabel() {
+  const l = isLab(sel) && labOf(sel); if (!l || anim) return;
+  delete l.to; commit();
+}
 function setup5v5() {
   const p = fiveOnFive(play.zone); p.name = play.name; p.speed = play.speed;
   setPlay(p);
 }
 // A starting layout that still is what the page put there (the demo, or a 5v5
 // setup of either zone): nothing of the user's is in it.
-const shape = p => JSON.stringify({ t: p.tokens, s: p.steps });
+const shape = p => JSON.stringify({ t: p.tokens, s: p.steps, l: p.labels || [] });
 function untouched() {
   const s = shape(play);
   return s === shape(demoPlay()) || s === shape(fiveOnFive('off')) || s === shape(fiveOnFive('def'));
@@ -1598,7 +1719,9 @@ function evPt(e) {
 // Send the selected piece to p in the current step (a tap with a finger, same
 // result as dragging it there). The puck sticks to a player it lands on.
 function moveSelTo(p) {
-  if (!sel || anim || special(cur)) return;   // a pause and a rewind move nothing
+  if (!sel || anim) return;
+  if (isLab(sel)) { const l = labOf(sel), c = clampPt(p); if (l) { l.x = c.x; l.y = c.y; } commit(); return; }
+  if (special(cur)) return;   // a pause and a rewind move nothing
   const st = play.steps[cur], q = clampPt(p);
   if (sel === 'puck') {
     const near = nearestToken(q, cur, 3.4);
@@ -1619,14 +1742,18 @@ function canBend() {
   const g = moveGeom(sel, cur); return !!g && dist(g.p0, g.p1) > 4;
 }
 function canNudge() {
-  if (!sel || anim || view === 'table' || special(cur)) return false;
+  if (!sel || anim || view === 'table') return false;
+  if (isLab(sel)) return !!labOf(sel);
+  if (special(cur)) return false;
   if (sel === 'puck') { const s = puckState(cur); return !!s && !s.c; }   // a carried puck follows its player
   return true;
 }
 function nudge(dx, dy) {
   if (!canNudge()) return;
   const st = play.steps[cur];
-  if (sel === 'puck') {
+  if (isLab(sel)) {
+    const l = labOf(sel), q = clampPt({ x: l.x + dx, y: l.y + dy }); l.x = q.x; l.y = q.y;
+  } else if (sel === 'puck') {
     const s = puckState(cur), q = clampPt({ x: s.x + dx, y: s.y + dy });
     st.puck = { x: q.x, y: q.y };
   } else if (padMode === 'bend' && canBend()) {
@@ -1663,12 +1790,12 @@ cv.addEventListener('pointerdown', e => {
   // targets, and a tap on the ice sends the selected piece there.
   const p = evPt(e), touch = e.pointerType !== 'mouse', grow = touch ? 1.6 : 0, was = sel;
   if (armed) { place(armed, p); return; }
-  if (special(cur)) { sel = null; refreshUI(); return; }   // nothing to move in a pause or a rewind
+  const frozen = special(cur);   // a pause or a rewind: no piece moves in it, a label still can
   let d = null;
-  if (sel && sel !== 'puck') { const g = moveGeom(sel, cur); if (g && dist(g.p0, g.p1) > 4 && dist(p, g.h) < 1.8 + grow) d = { type: 'handle', id: sel }; }
-  const pr = puckRest(cur), dP = pr ? dist(p, pr) : Infinity;
+  if (!frozen && sel && sel !== 'puck' && !isLab(sel)) { const g = moveGeom(sel, cur); if (g && dist(g.p0, g.p1) > 4 && dist(p, g.h) < 1.8 + grow) d = { type: 'handle', id: sel }; }
+  const pr = frozen ? null : puckRest(cur), dP = pr ? dist(p, pr) : Infinity;
   let hit = null, dT = Infinity;
-  for (let i = play.tokens.length - 1; i >= 0; i--) {
+  for (let i = frozen ? -1 : play.tokens.length - 1; i >= 0; i--) {
     const q = pos(play.tokens[i].id, cur), dq = dist(p, q);
     if (dq < TOK_R + 0.6 + grow && (touch ? dq < dT : !hit)) { hit = { id: play.tokens[i].id, q }; dT = dq; }
   }
@@ -1676,7 +1803,8 @@ cv.addEventListener('pointerdown', e => {
   if (!d && touch && was === 'puck' && !onPuck) { moveSelTo(p); return; }   // puck selected: tap a player = pass, tap the ice = shot
   if (!d && onPuck) { sel = 'puck'; d = { type: 'puck' }; }
   if (!d && hit) { sel = hit.id; d = { type: 'tok', id: sel, ox: hit.q.x - p.x, oy: hit.q.y - p.y }; }
-  if (!d && touch && was) { moveSelTo(p); return; }
+  if (!d) { const l = labelHit(p, grow); if (l) { sel = l.id; d = { type: 'lab', id: l.id, ox: l.x - p.x, oy: l.y - p.y }; } }
+  if (!d && touch && was && (!frozen || isLab(was))) { moveSelTo(p); return; }
   if (!d) sel = null;
   drag = d; if (d) { d.start = p; d.moved = false; d.touch = touch; d.was = was; try { cv.setPointerCapture(e.pointerId); } catch (err) {} }
   refreshUI();
@@ -1697,6 +1825,9 @@ cv.addEventListener('pointermove', e => {
   } else if (drag.type === 'puck') {
     const q = clampPt(p), near = nearestToken(q, cur, 3.4);
     st.puck = near ? { c: near } : { x: q.x, y: q.y };
+  } else if (drag.type === 'lab') {
+    const l = labOf(drag.id), q = clampPt({ x: p.x + drag.ox, y: p.y + drag.oy });
+    if (l) { l.x = q.x; l.y = q.y; }
   }
   draw();
 });
@@ -1891,7 +2022,7 @@ function refreshUI() {
   $('btnUndo').disabled = !undo.length || !!anim;
   document.querySelectorAll('.pal').forEach(b => {
     const kind = b.dataset.kind;
-    b.disabled = view === 'table' || (kind === 'PUCK' ? !!puckState(0) : !!(KINDS[kind].unique && play.tokens.some(t => t.kind === kind)));
+    b.disabled = view === 'table' || (kind === 'LABEL' ? false : kind === 'PUCK' ? !!puckState(0) : !!(KINDS[kind].unique && play.tokens.some(t => t.kind === kind)));
     b.classList.toggle('armed', armed === kind);
   });
   $('vBoard').classList.toggle('on', view === 'board');
@@ -1903,7 +2034,12 @@ function refreshUI() {
   if (document.activeElement !== $('name')) $('name').value = play.name || '';
   $('speed').value = String(play.speed);
   const tok = sel && sel !== 'puck' ? play.tokens.find(t => t.id === sel) : null;
-  $('selName').textContent = sel === 'puck' ? 'Puck' : tok ? tok.kind : 'Nothing selected';
+  const lab = isLab(sel) ? labsAt(cur).find(l => l.id === sel) || null : null;
+  if (isLab(sel) && !lab) sel = null;   // not showing at this step: nothing to hold on to
+  $('selName').textContent = lab ? 'Label, from ' + stepName(lab.from) + (lab.to != null ? ', cleared at ' + stepName(lab.to) : '') : sel === 'puck' ? 'Puck' : tok ? tok.kind : 'Nothing selected';
+  $('labText').hidden = !lab; if (lab && document.activeElement !== $('labText')) $('labText').value = lab.text || '';
+  $('btnClearMove').hidden = !!lab; $('btnClearLab').hidden = !lab; $('btnKeepLab').hidden = !lab || lab.to == null;
+  $('btnClearLab').disabled = !!anim || !lab || lab.from === cur;
   $('btnRemove').disabled = !sel;
   $('btnClearMove').disabled = !hasMoveHere();
   if (!canBend()) padMode = 'pos';
@@ -1911,13 +2047,14 @@ function refreshUI() {
   document.querySelectorAll('.nudge').forEach(b => { b.disabled = !nudgeOk; });
   $('btnCurve').disabled = !canBend() || !!anim; $('btnCurve').classList.toggle('on', padMode === 'bend');
   $('btnDone').disabled = !sel || !!anim;
-  $('padName').textContent = !sel ? 'No piece selected' : sel === 'puck' ? (nudgeOk ? 'Puck' : 'Puck (carried)') : (tok ? tok.kind : '') + (padMode === 'bend' ? ' curve' : '');
+  $('padName').textContent = !sel ? 'No piece selected' : lab ? 'Label' : sel === 'puck' ? (nudgeOk ? 'Puck' : 'Puck (carried)') : (tok ? tok.kind : '') + (padMode === 'bend' ? ' curve' : '');
   refreshBook();
   let hint;
   const finger = window.matchMedia && matchMedia('(pointer: coarse)').matches;
   if (anim) hint = '';
   else if (view === 'table') hint = 'Table hockey view: watch and export. Switch to Board to move pieces.';
-  else if (armed) hint = (finger ? 'Tap' : 'Click') + ' the rink to place ' + (armed === 'PUCK' ? 'the puck (on a player = he carries it)' : armed) + (finger ? '.' : '. Esc to cancel.');
+  else if (armed) hint = (finger ? 'Tap' : 'Click') + ' the rink to place ' + (armed === 'LABEL' ? 'a label: it shows from this step on' : armed === 'PUCK' ? 'the puck (on a player = he carries it)' : armed) + (finger ? '.' : '. Esc to cancel.');
+  else if (lab) hint = 'Label: ' + (finger ? 'tap the ice to move it' : 'drag it where it goes') + ', type its word in Selection. On a later step, Clear label takes it off from there.';
   else if (!play.tokens.length) hint = finger ? 'Pick a piece below and tap the rink, or hit 5v5 setup.' : 'Pick a piece on the right and click the rink, or hit 5v5 setup.';
   else if (pz) hint = 'Pause: the picture holds and the note below shows in big. Nothing moves in it.';
   else if (rw) hint = 'Rewind: the play runs backwards to ' + rewName(cur) + '. Add steps after it to show another way it can go.';
@@ -1933,8 +2070,9 @@ function refreshUI() {
 PALETTE.forEach(kind => {
   const b = document.createElement('button');
   b.className = 'pal'; b.dataset.kind = kind;
-  const sw = kind === 'PUCK' ? '#111' : kind === 'O' ? '#fff' : KINDS[kind].color;
-  b.innerHTML = '<i style="background:' + sw + '"></i>' + (kind === 'PUCK' ? 'Puck' : kind);
+  const sw = kind === 'PUCK' ? '#111' : kind === 'O' ? '#fff' : kind === 'LABEL' ? '#ff9f1c' : KINDS[kind].color;
+  b.innerHTML = '<i style="background:' + sw + '"></i>' + (kind === 'PUCK' ? 'Puck' : kind === 'LABEL' ? 'Label' : kind);
+  if (kind === 'LABEL') b.title = 'A word pinned to a spot of the ice (Cut, Screen...), from the step you put it in';
   b.addEventListener('pointerdown', e => {
     if (b.disabled || anim) return;
     armed = armed === kind ? null : kind;
@@ -1961,6 +2099,9 @@ $('btnDelStep').onclick = () => {
   play.steps.splice(cur, 1);
   // the steps after it moved up one: the rewinds that named them follow
   play.steps.forEach(s => { if (isRewind(s) && s.rewind >= cur) s.rewind = Math.max(0, s.rewind - 1); });
+  // a label put down in that step goes with it; the others follow their steps
+  play.labels = labsOf().filter(l => l && l.from !== cur);
+  play.labels.forEach(l => { if (l.from > cur) l.from--; if (l.to != null && l.to > cur) l.to--; if (l.to != null && l.to >= play.steps.length) delete l.to; });
   cur = Math.min(cur, play.steps.length - 1); commit();
 };
 $('btnUndo').onclick = doUndo;
@@ -1973,6 +2114,10 @@ $('btnCurve').onclick = () => { if (canBend()) { padMode = padMode === 'bend' ? 
 $('btnDone').onclick = () => { sel = null; refreshUI(); };
 $('btnRemove').onclick = removeSelected;
 $('btnClearMove').onclick = clearMove;
+$('btnClearLab').onclick = clearLabel;
+$('btnKeepLab').onclick = keepLabel;
+$('labText').oninput = e => { const l = labOf(sel); if (l) { l.text = e.target.value; draw(); } };
+$('labText').onchange = commit;
 $('btnVideo').onclick = exportVideo;
 $('btnPng').onclick = exportPng;
 $('btnNew').onclick = () => { setOpened(null); say(''); setPlay(newPlay()); };
@@ -1999,7 +2144,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'Escape') { armed = null; sel = null; refreshUI(); }
   else if (e.key === 'ArrowRight') { cur = Math.min(play.steps.length - 1, cur + 1); sel = null; refreshUI(); }
   else if (e.key === 'ArrowLeft') { cur = Math.max(0, cur - 1); sel = null; refreshUI(); }
-  else if (e.key === 'Delete' || e.key === 'Backspace') { if (cur > 0) clearMove(); else removeSelected(); }
+  else if (e.key === 'Delete' || e.key === 'Backspace') { if (isLab(sel) || cur === 0) removeSelected(); else clearMove(); }
 });
 
 // ---------------------------------------------------------------- tour

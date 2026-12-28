@@ -22,6 +22,7 @@ button.primary{background:var(--acc);border-color:var(--acc);color:#1b1200;font-
 .chip.pause,.chip.rewind{color:var(--acc);font-size:11px}
 .chip.rewind{letter-spacing:-1px}
 .stepopts{justify-content:center}
+#labText{width:100%}
 .stepopts[hidden],.stepopts [hidden]{display:none}
 #note{width:100%;max-width:640px}
 .hint{color:var(--mute);font-size:13px;text-align:center;min-height:18px}

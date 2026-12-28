@@ -53,7 +53,11 @@ h1:focus { outline: none; }
 .club-main strong { font-weight: 650; }
 .club-main small { color: var(--fg-dim); font-size: 13px; }
 .club-main .cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.club-acts { display: flex; gap: 6px; flex: none; }
+.club-acts { display: flex; flex-direction: column; gap: 6px; flex: none; }
+/* The buttons on two lines (Dec 28): the panel above, the Night Report and Change below. */
+.acts-row { display: flex; gap: 6px; }
+.acts-row .btn { flex: 1 1 auto; white-space: nowrap; }
+.hint { margin: 10px 2px 0; color: var(--fg-dim); font-size: 13px; line-height: 1.45; }
 
 .where { font-size: 14px; font-weight: 600; }
 /* The light is a background, so it can never wrap away from the last word. */
@@ -131,6 +135,6 @@ h1:focus { outline: none; }
   .sp { padding-inline: 14px; }
   .club { flex-wrap: wrap; }
   .club .club-main { flex: 1; }
-  .club-acts { width: 100%; flex-wrap: wrap; }
+  .club-acts { width: 100%; }
   .club-acts .btn { flex: 1 1 auto; white-space: nowrap; }
 }

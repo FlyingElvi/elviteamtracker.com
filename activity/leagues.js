@@ -74,11 +74,16 @@
             el('div.club-main', {}, el('strong', {}, t.name), el('small', {}, t.league || 'No league picked yet'), managedBy(t),
               !ready(from(t)) && el('span.where.no', {}, 'A channel is missing')),
             el('div.club-acts', {},
-              usable(t.managementChannelId) && button('Post Management Panel', '', function () { postPanel(t); }),
-              t.leagueId && nightButton(t),
-              button('Change', '', function () { start(t); })));
-        })));
+              usable(t.managementChannelId) && el('div.acts-row', {},
+                button('Post Management Panel', '', function () { postPanel(t); })),
+              el('div.acts-row', {}, t.leagueId && nightButton(t), button('Change', '', function () { start(t); }))));
+        })),
+        set.some(function (t) { return t.leagueId; }) && el('p.hint', {}, NIGHT_TEXT));
     }
+
+    var NIGHT_TEXT = 'Night Report: after each league night, the bot tells its league games, read aloud by an AI voice, '
+      + 'where your scores go. When someone live-streams the night with the bot, it’s more detailed: '
+      + 'goal by goal, the turning points, the comebacks.';
 
     // The League Night Report (Dec 28): the night's league games told and read aloud where the
     // scores go, after a streamed league night. On unless the team turns it off here.
@@ -239,13 +244,16 @@
           .concat(PLACES.map(function (p) { return [p.title, where(s.channels[p.id])]; }))
           .concat([['Run by', s.roles.length ? s.roles.map(function (id) {
             return '@' + kit.data().roles.filter(function (r) { return r.id === id; })[0].name;
-          }).join(', ') : 'The server’s managers']])),
+          }).join(', ') : 'The server’s managers']])
+          .concat([['Night Report', nightSwitch(s)]])),
+        el('p.hint', {}, NIGHT_TEXT),
         ends && el('p.fix', {}, 'This ends the ' + s.team.running + ' season: its weeks, answers and lineups go away. '
           + 'The games and their stats stay.'),
         button(kit.busy() ? 'Saving…' : ends ? 'End it and set up ' + l.name : 'Set it up', 'go.big', function () {
           kit.run('league-team', { clubId: s.team.clubId, platform: s.team.platform, leagueId: l.leagueId,
             availabilityChannelId: s.channels.availability, lineupChannelId: s.channels.lineups,
-            managementChannelId: s.channels.management, roleIds: s.roles, endSeason: ends }, function () {
+            managementChannelId: s.channels.management, roleIds: s.roles, endSeason: ends,
+            nightReport: nightOn(s) }, function () {
             kit.show([{ name: 'home' }, { name: 'teamSet', s: s, posted: kit.data().panelPosted }]);
           });
         }, !ready(s)));
@@ -259,6 +267,20 @@
         !state.posted && button(kit.busy() ? 'Posting…' : 'Post Management Panel', 'go.big', function () { postPanel(team); }),
         waiting().length > 0 && button('Set up another team', 'big', function () { kit.home(); another(); }),
         button('I’m done', 'big', function () { kit.home(); }));
+    }
+
+    // The Night Report on the setup's last screen (Dec 28): on unless the team said off.
+    function nightOn(s) {
+      return s.nightReport !== undefined ? s.nightReport : s.team.nightReport !== false;
+    }
+
+    function nightSwitch(s) {
+      var b = button(nightOn(s) ? 'On' : 'Off', nightOn(s) ? 'on' : '', function () {
+        s.nightReport = !nightOn(s);
+        b.textContent = nightOn(s) ? 'On' : 'Off';
+        b.classList.toggle('on', nightOn(s));
+      });
+      return b;
     }
 
     function facts(rows) {

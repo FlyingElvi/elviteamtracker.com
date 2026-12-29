@@ -810,8 +810,10 @@ async function themeBlock(aBox) {
   h.textContent = 'Theme';
   const p = document.createElement('p');
   p.className = 'home-acts-text';
+  const free = st.themes.find((t) => t.freeUntil);
   p.textContent = 'Your frame still follows your OVR, dressed your way. Tap one to try it on. '
-    + 'Each theme has its own quest, and it runs beside your challenge.';
+    + (free ? `${free.name} is free through ${free.freeUntil}. The others each have their own quest, beside your challenge.`
+      : 'Each theme has its own quest, and it runs beside your challenge.');
   const grid = document.createElement('div');
   grid.className = 'thm-grid';
   const quest = document.createElement('p');
@@ -857,7 +859,7 @@ async function themeBlock(aBox) {
     tell('');
     draw();
   };
-  const caption = (t) => (st.worn === t.id ? 'On your card' : t.id === null || t.unlocked ? 'Yours'
+  const caption = (t) => (st.worn === t.id ? 'On your card' : t.freeUntil ? '🎁 Free' : t.id === null || t.unlocked ? 'Yours'
     : t.active ? `${t.count}/${t.target}` : '🔒 Locked');
 
   function draw() {
@@ -881,6 +883,7 @@ async function themeBlock(aBox) {
     const buttons = [];
     quest.textContent = '';
     if (t.unlocked) {
+      if (t.freeUntil) quest.textContent = `Free through ${t.freeUntil}, no quest. Wear it once and it's yours for good.`;
       if (st.worn !== t.id) {
         buttons.push(button(t.id ? `Wear ${t.name}` : 'Back to Classic', true, () => act({ action: 'wear', theme: t.id },
           '✅ Done! It shows on Discord and the web within a few minutes.')));

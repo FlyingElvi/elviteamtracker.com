@@ -358,3 +358,6 @@ html.app .home-log { order: 3; }
 .bdg-tile.locked svg { filter: grayscale(1) brightness(0.55); opacity: 0.6; }
 .bdg-tile:focus-visible { outline: 2px solid #FFB347; outline-offset: 2px; }
 .bdg .sig-row[hidden] { display: none; }
+.thm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin: 10px 0; }
+.thm-tile svg { width: 100%; }
+.thm-tile strong { font-size: 13px; }

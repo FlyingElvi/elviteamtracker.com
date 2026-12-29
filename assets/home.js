@@ -337,7 +337,11 @@ function preloadFaces() {
 }
 
 let ticket = 0;
+const underCards = (aSvg) => aSvg.replace(/href="(?!https?:|\/|#|data:)/g, 'href="/playercards/');
+
 async function paint(anAnimate, aFresh) {
+  // A theme only tried on, then another face: the one worn, before it is drawn.
+  if (view.face !== 'front' && view.themeSaved !== undefined) view.p.theme = view.themeSaved;
   const mine = ++ticket;
   let data;
   if (PREMIUM_FACES.some((f) => f.id === view.face)) {
@@ -351,8 +355,7 @@ async function paint(anAnimate, aFresh) {
   const draw = () => {
     // The card's art (frames/, logos/, avatars/, art/) is relative to the
     // Cards section: from here, it lives under /playercards/.
-    $('card').innerHTML = renderCard(view.p, view.face, view.theme, data)
-      .replace(/href="(?!https?:|\/|#|data:)/g, 'href="/playercards/');
+    $('card').innerHTML = underCards(renderCard(view.p, view.face, view.theme, data));
     $('faces').replaceChildren(...view.faces.map((f) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -778,6 +781,135 @@ async function badgeBlock(aBox) {
 }
 
 /**
+ * Personalize > Theme (Dec 29, Alx and elvis): the seven tiers dressed. Every
+ * tile is your own card in that theme, locked or not, and a click tries it on
+ * the card above. A locked one is unlocked by its quest, accepted here, one
+ * at a time and beside your challenge. Quiet until the server says the
+ * feature is live for you (GET /me/themes -> {live:false}).
+ */
+async function themeBlock(aBox) {
+  let st;
+  try {
+    const r = await fetch(`${API}/me/themes`, { credentials: 'include', cache: 'no-store' });
+    st = await r.json();
+    if (!r.ok || !st.live || !st.themes.length) return;
+  } catch {
+    return;
+  }
+  if (!aBox.isConnected || view.face !== 'front') return;
+  view.themeSaved = st.worn;
+  if ((view.p.theme ?? null) !== st.worn) { // the server's word, over a preview left there
+    view.p.theme = st.worn;
+    paint(false);
+  }
+  let shown = st.worn;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'bdg';
+  const h = document.createElement('h3');
+  h.textContent = 'Theme';
+  const p = document.createElement('p');
+  p.className = 'home-acts-text';
+  p.textContent = 'Your frame still follows your OVR, dressed your way. Tap one to try it on. '
+    + 'Each theme has its own quest, and it runs beside your challenge.';
+  const grid = document.createElement('div');
+  grid.className = 'thm-grid';
+  const quest = document.createElement('p');
+  quest.className = 'home-acts-text thm-quest';
+  const row = document.createElement('div');
+  row.className = 'sig-row';
+  const msg = document.createElement('p');
+  msg.className = 'home-msg';
+  msg.setAttribute('role', 'status');
+  const tell = (aText, aBad) => { msg.textContent = aText; msg.classList.toggle('bad', !!aBad); };
+
+  const button = (aLabel, aMain, aClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = aMain ? 'btn btn-primary' : 'btn';
+    b.textContent = aLabel;
+    b.addEventListener('click', aClick);
+    return b;
+  };
+  const act = async (aBody, aDone) => {
+    for (const b of row.children) b.disabled = true;
+    try {
+      const r = await fetch(`${API}/me/themes`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-ETT': '1' },
+        body: JSON.stringify(aBody),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      st = j;
+      view.themeSaved = st.worn;
+      tell(aDone);
+    } catch (anErr) {
+      tell(anErr.message || 'Couldn\'t do that right now — try again in a minute.', true);
+    }
+    draw();
+  };
+  const tryOn = (anId) => {
+    shown = anId;
+    view.p.theme = anId;
+    if (view.face === 'front') paint(false);
+    tell('');
+    draw();
+  };
+  const caption = (t) => (st.worn === t.id ? 'On your card' : t.id === null || t.unlocked ? 'Yours'
+    : t.active ? `${t.count}/${t.target}` : '🔒 Locked');
+
+  function draw() {
+    const all = [{ id: null, name: 'Classic', unlocked: true }, ...st.themes];
+    grid.replaceChildren(...all.map((t) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'bdg-tile thm-tile';
+      b.setAttribute('aria-pressed', String(shown === t.id));
+      b.innerHTML = underCards(cardJs.renderCard({ ...view.p, theme: t.id, badges: null }, 'front', view.theme));
+      const name = document.createElement('strong');
+      name.textContent = t.name;
+      const cap = document.createElement('span');
+      cap.textContent = caption(t);
+      b.append(name, cap);
+      b.addEventListener('click', () => tryOn(t.id));
+      return b;
+    }));
+    const t = all.find((x) => x.id === shown) ?? all[0];
+    const running = st.themes.find((x) => x.active);
+    const buttons = [];
+    quest.textContent = '';
+    if (t.unlocked) {
+      if (st.worn !== t.id) {
+        buttons.push(button(t.id ? `Wear ${t.name}` : 'Back to Classic', true, () => act({ action: 'wear', theme: t.id },
+          '✅ Done! It shows on Discord and the web within a few minutes.')));
+      }
+    } else {
+      quest.textContent = `Quest: ${t.quest}. ${t.description}.`;
+      if (t.active) {
+        quest.textContent += ` ${t.count}/${t.target} so far, ${t.games} game${t.games === 1 ? '' : 's'} played.`;
+        buttons.push(button('Give up', false, () => {
+          if (confirm(`Give up on ${t.quest}? Its progress is lost.`)) act({ action: 'quit' }, 'Quest dropped.');
+        }));
+      } else if (running) {
+        quest.textContent += ` One theme quest at a time: finish ${running.quest} (${running.name}) first, or give up on it.`;
+      } else {
+        buttons.push(button('Accept the quest', true, () => act({ action: 'start', theme: t.id },
+          '✅ Quest accepted! Every game from now on counts.')));
+      }
+    }
+    if (shown !== st.worn) buttons.push(button('Cancel', false, () => tryOn(st.worn)));
+    row.replaceChildren(...buttons);
+    row.hidden = !buttons.length;
+    quest.hidden = !quest.textContent;
+  }
+  draw();
+  wrap.append(h, p, grid, quest, row, msg);
+  aBox.append(wrap);
+}
+
+/**
  * Card: Personalize your card (Dec 3, elvis) -- THE place for the card's
  * customizations to come (unlocks after N challenges, etc.). First: sign
  * it. YOUR card only, so no approval: a typed
@@ -837,7 +969,7 @@ function signAction(aBox, aNote) {
     panel(aBox, 'Personalize your card', saved
       ? 'Signed: your autograph replaces the name on your card, on Discord and on the web.'
       : 'Make it yours. Sign it: pick a style or draw your autograph — it replaces the name on your card.', row, msg);
-    badgeBlock(aBox);
+    themeBlock(aBox).then(() => badgeBlock(aBox));
   };
 
   async function load() {

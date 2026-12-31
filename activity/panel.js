@@ -226,6 +226,13 @@
     }
 
     function homeScreen() {
+      var home = homeRows();
+      // The bot's own Discord, where people ask (elvis, Dec 31). app.js opens it outside the Activity.
+      home.querySelector('header').append(el('a.btn.help', { href: 'https://discord.gg/xJgUDyUhtP', target: '_blank', rel: 'noopener' }, 'Need help?'));
+      return home;
+    }
+
+    function homeRows() {
       return screen('What do you want to do?', data.name,
         note && el('p.done', { role: 'status' }, note),
         choice('Add a club', data.clubs.length ? 'A team, an affiliate or a rival.'

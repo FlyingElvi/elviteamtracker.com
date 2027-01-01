@@ -48,39 +48,6 @@
   <p><a href="/changelog/">What's new</a> · <a href="/terms/">Terms of Service</a> · <a href="/privacy/">Privacy Policy</a> · <a href="https://discord.gg/xJgUDyUhtP">Support</a></p>
 </div></footer>
 
-<script type="module">
-import { mountAuth } from '/leaderboards/auth.js?v=34';
-
-const params = new URLSearchParams(location.search);
-const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const API = (LOCAL && params.get('api')) || 'https://api.elviteamtracker.com';
-
-const me = await mountAuth();
-// Nov 19: no plain /manage/ link any more, only the avatar menu's /manage/?team=... entries
-const mine = me.signedIn && (me.links ?? []).some((l) => l.href === location.pathname || String(l.href).startsWith(location.pathname + '?'));
-if (!me.available) {
-  // The session couldn't be checked (a slow moment on the server): say so,
-  // rather than telling a member the page isn't there.
-  document.querySelector('#members .wrap').innerHTML =
-    '<div class="members-none"><h1>Unavailable right now</h1><p>Try again in a minute. '
-    + '<a href="">Reload</a></p></div>';
-} else if (!mine) {
-  document.querySelector('#members .wrap').innerHTML =
-    '<div class="members-none"><h1>Page not found</h1><p><a href="/">Back to the home page</a></p></div>';
-} else {
-  // The page's own code and look: static files of the site, like the cards (the API sends JSON only).
-  // They live in /activity/: the Discord Activity shows the same deck and loads nothing outside its folder.
-  // v = bump it when app.js / app.css change (the phones keep files).
-  const V = 42;
-  const css = document.createElement('link');
-  css.rel = 'stylesheet';
-  css.href = `/activity/seasons.css?v=${V}`;
-  document.head.append(css);
-  const app = document.createElement('script');
-  app.type = 'module';
-  app.src = `/activity/seasons.js?v=${V}`;
-  document.body.append(app);
-}
-</script>
+<script type="module" src="/assets/members.js?v=1"></script>
 </body>
 </html>

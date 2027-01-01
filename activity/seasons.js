@@ -6,7 +6,7 @@
 // look and clicks, so everything here looks for its elements and listens in R, never in document.
 const HOST = window.SeasonsHost ?? null;
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const API = (LOCAL && new URLSearchParams(location.search).get('api')) || 'https://api.elviteamtracker.com';
+const API = window.ETT?.api || (LOCAL && new URLSearchParams(location.search).get('api')) || 'https://api.elviteamtracker.com';
 const root = HOST ? HOST.root : document.querySelector('#members .wrap');
 const R = root.getRootNode();
 const STEP = () => 150;

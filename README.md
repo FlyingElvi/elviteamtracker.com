@@ -1,6 +1,6 @@
 # elviteamtracker.com
 
-The public site for **Elvi's Team Tracker**, a Discord bot that follows EA NHL Pro Clubs
+The public site for **Elvi's Team Tracker**, a Discord bot that follows EA NHL World of Chel
 matches. Static pages on GitHub Pages at **https://elviteamtracker.com**.
 
 It exists for two reasons: to explain the bot to people who are about to install it, and to

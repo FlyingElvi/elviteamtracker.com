@@ -266,7 +266,7 @@ function seasonCard() {
   // Playbook (Beta, Dec 24): the team's plays, drawn and animated on /playbook/ -- one playbook per team.
   // The Activity opens it over itself (app.js)
   const pb = D.club ? `<a class="mg" href="/playbook/?club=${encodeURIComponent(D.club)}&amp;team=${encodeURIComponent(D.clubName || '')}"${HOST ? ' data-playbook' : ''}>Playbook (Beta)</a>` : '';
-  return `<span class="tab">SEASON</span><div class="in sn" style="--tc:rgb(${lk.c})${lk.img ? `;--tl:url('${lk.img}')` : ''}"><div class="sschips">${chips}${pb}${D.manage && !HOST ? `<a class="mg" href="${esc(D.manage)}" target="_blank" rel="noopener">Manage &#8599;</a>` : ''}</div>
+  return `<span class="tab">SEASON</span><div class="in sn" style="--tc:rgb(${lk.c})${lk.img ? `;--tl:url('${lk.img}')` : ''}"><div class="sschips">${chips}${pb}${D.manage && !HOST ? `<a class="mg" href="${esc(D.manage)}" target="_blank" rel="noopener">Manage${window.ETT?.discord ? '' : ' &#8599;'}</a>` : ''}</div>
     <div class="hero"><i class="hbg"></i><div class="hl">${lk.img ? `<img src="${esc(lk.img)}" alt="">` : `<b>${esc(init(D.clubName))}</b>`}</div>
       <div class="hw"><div class="hk">${mark ? `<img src="${esc(mark)}" alt="">` : ''}<span>${said ? '' : `${esc(D.league)} &middot; `}${esc(D.seasonLabel)}</span></div><div class="hn${String(D.clubName).length > 18 ? ' long' : ''}">${esc(D.clubName)}</div>
         <div class="hr">${t.w}-${t.l}-${t.otl}</div><div class="hg">${D.games.length} GP &middot; GF ${t.gf} &middot; GA ${t.ga}</div></div></div>

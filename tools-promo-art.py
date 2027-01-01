@@ -9,7 +9,7 @@ FONTB = r"S:\cheese\EASSS\EASSServer\src\main\resources\fonts\DejaVuSans-Bold.tt
 FONTR = r"S:\cheese\EASSS\EASSServer\src\main\resources\fonts\DejaVuSans.ttf"
 OUTDIR = r"S:\Web\elviteamtracker.com\img"
 
-HEAD = ["EA NHL Pro Clubs scores,", "posted in your Discord."]
+HEAD = ["World of Chel scores,", "posted in your Discord."]
 BULLETS = ["Automatic box scores, the real final score",
            "Player cards, leaderboards, head-to-head",
            "Free, no ads, no premium tier"]

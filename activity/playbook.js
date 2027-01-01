@@ -3,7 +3,7 @@
 // One file, two places (Dec 26): /playbook/ on the site, and a frame of the
 // Discord Activity, which can only load what is in its own folder and runs no
 // script written in a page. There the page around it (app.js) signs the calls
-// and leaves window.PlaybookHost = {call(method, path, body), close(), browser(playId)}.
+// and leaves window.PlaybookHost = {call(method, path, body), close(), browser(playId), from: the page behind it}.
 const HOST = (() => { try { return window.parent !== window && window.parent.PlaybookHost || null; } catch (e) { return null; } })();
 document.body.insertAdjacentHTML('afterbegin', `<div class="app">
   <main class="stage">
@@ -2439,7 +2439,7 @@ $('tourStop').onclick = () => { if (tour) endTour(tour); };
   // On the site: the way back to the league card it was opened from, and whose playbook it is.
   if (/^https?:$/.test(location.protocol)) $('back').hidden = false;
   if (HOST) {
-    $('back').innerHTML = '&#8592; My seasons';
+    $('back').innerHTML = '&#8592; ' + (HOST.from || 'My seasons');
     $('back').onclick = e => { e.preventDefault(); if (tour) endTour(tour); if (anim) stopPlay(); HOST.close(); };
     window.shown = () => { if (book && !sending) loadBook(); };   // opened again: what the others saved meanwhile
   }

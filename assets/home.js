@@ -6,7 +6,7 @@
 // Any Discord account signs in: no server of the bot needed (web only players).
 
 import { mountAuth, linkGamertag, searchClub, trackClub, loginUrl, ask, ACTIVITY, API_BASE as API }
-  from '/leaderboards/auth.js?v=37';
+  from '/leaderboards/auth.js?v=38';
 import * as cardJs from '/playercards/card.js';
 const { renderCard, FACES, PREMIUM_FACES, FACE_ORDER } = cardJs;
 // Absent until the server's card.js has it (Nov 11): the emoji meanwhile.
@@ -125,12 +125,28 @@ function drawLink() {
 }
 
 // ── 3. your card, your games ──────────────────────────────────────────
+/** The app (Jan 1, 2027): the club and the Scout button on one line, in fewer words when the phone's text is large. */
+function clubLine() {
+  if (!document.documentElement.classList.contains('app') || document.querySelector('.home-line')) return;
+  const club = $('me-club'), scout = $('me-scout'), line = document.createElement('div');
+  line.className = 'home-line';
+  club.replaceWith(line);
+  line.append(club, scout);
+  const fit = () => {
+    line.classList.remove('tight');
+    line.classList.toggle('tight', club.scrollWidth > club.clientWidth || line.scrollWidth > line.clientWidth);
+  };
+  new ResizeObserver(fit).observe(line);
+  fit();
+}
+
 async function drawMine() {
   drawNudge();
   $('me-tag').textContent = me.gamertag;
   // the avatar already says who is signed in (Nov 23): the club alone, the Scout button on the right
   $('me-club').textContent = me.club?.name ?? '';
   $('me-scout').href = `/scout/${apiQ('?')}`;
+  clubLine();
   $('log-all').href = `/myplayer/${apiQ('?')}`;
 
   // The ways on (My player, Leaderboards, Elvi Coins) live in the nav

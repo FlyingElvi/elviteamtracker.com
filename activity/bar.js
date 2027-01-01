@@ -1,6 +1,6 @@
 // The site's header over the Activity's own pages (see bar.html). Its menus and boxes need more room
 // than its row: the shell is told how tall the row is, and when something is open over the page.
-import { mountAuth } from '/leaderboards/auth.js?v=38';
+import { mountAuth } from '/leaderboards/auth.js?v=39';
 
 const nav = document.querySelector('.nav');
 const shell = window.parent.SiteHost;

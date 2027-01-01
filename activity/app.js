@@ -156,7 +156,8 @@
   // out to the browser, and for who runs something here, the header's Manage: this server's teams, its setup.
   function host(base, who, on) {
     var opened = null;
-    var run = who.teams.map(function (t) { return { team: t.team, label: t.name, on: t.team === on, hash: '#team=' + t.team }; });
+    // A club in no league has no week to manage: it gets its league in the setup (elvis, Jan 1, 2027).
+    var run = who.teams.filter(function (t) { return t.league !== false; }).map(function (t) { return { team: t.team, label: t.name, on: t.team === on, hash: '#team=' + t.team }; });
     if (who.manager) run.push({ team: 0, label: 'Server setup', on: on === 0 || on === TOURNAMENT, hash: '#setup' });
     window.SiteHost = {
       api: location.origin + '/api',
@@ -237,7 +238,7 @@
     if (document.getElementById('bar')) return;
     var bar = document.createElement('div');
     bar.id = 'bar';
-    bar.append(frame('bar', 'Menu', 'bar.html?v=2'));
+    bar.append(frame('bar', 'Menu', 'bar.html?v=3'));
     document.documentElement.classList.add('barred');
     document.body.prepend(bar);
   }

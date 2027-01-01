@@ -74,7 +74,7 @@
 
 <section id="how">
   <h2>Set it up once</h2>
-  <p class="sub">Free, and your Discord doesn't need the bot.</p>
+  <p class="sub">On a computer or a phone. Free, and your Discord doesn't need the bot.</p>
 
   <ol class="steps">
     <li id="s-player">
@@ -82,16 +82,15 @@
       <p>Sign in with Discord, then type your gamertag on the <a href="/">home page</a>. Already did
       <code>/trackme</code> with the bot? It's linked.</p>
     </li>
-    <li id="s-app">
-      <h3>Get the app</h3>
-      <p>It's this site, on your phone's Home Screen. <strong>iPhone:</strong> in Safari, tap Share, then
-      <strong>Add to Home Screen</strong>. <strong>Android:</strong> in Chrome, open the menu ⋮, then
-      <strong>Install app</strong>.</p>
-      <p>Open it once and sign in: that's what turns streaming on.</p>
+    <li id="s-card">
+      <h3>Put your card on the web</h3>
+      <p>Linked your gamertag on this site? It's there already. Otherwise, open the menu under your avatar,
+      then <strong>Put my card on the web</strong>. Your <a href="/playercards/">player card</a> is public:
+      that's what turns streaming on.</p>
     </li>
     <li id="s-twitch">
       <h3>Add your Twitch channel</h3>
-      <p>Tap your avatar, then <strong>🎥 Add my Twitch channel</strong>. Type your channel name and save.
+      <p>Same menu, <strong>🎥 Add my Twitch channel</strong>. Type your channel name and save.
       There's no Twitch password to give.</p>
     </li>
   </ol>
@@ -99,9 +98,9 @@
 
 <section id="every">
   <h2>Every time you play</h2>
-  <p class="sub">Two taps, on your phone or your computer.</p>
+  <p class="sub">Two clicks, from the menu under your avatar.</p>
   <ul class="features">
-    <li><strong>🔴 Start live stream</strong><span>Go live on Twitch, then tap it under your avatar. Your page fills in with your next lobby.</span></li>
+    <li><strong>🔴 Start live stream</strong><span>Go live on Twitch, then hit it. Your page fills in with your next lobby.</span></li>
     <li><strong>🔗 Share the link</strong><span>It never changes, so it can stay in your Twitch panels. Teammates with Live streams on in 🔔 Notifications get it on their own.</span></li>
     <li><strong>⏹️ Stop live stream</strong><span>When you're done. Forget, and it stops by itself half an hour after your channel goes offline.</span></li>
   </ul>
@@ -114,8 +113,7 @@
     the score bug.</p>
   </details>
   <details class="help"><summary>I don't see “Add my Twitch channel”</summary>
-    <p>Open the app itself, from your Home Screen, signed in and with your gamertag linked. Then close the
-    menu and reload the page.</p>
+    <p>It shows once your gamertag is linked and your card is on the web. Just did it? Reload the page.</p>
   </details>
   <details class="help"><summary>It says every live stream is taken</summary>
     <p>Only so many streams can be read at once. Leave yours started: it begins on its own as soon as a
@@ -139,7 +137,7 @@
 <script type="module">
 // The account button, as on every page; then the steps this player has done
 // already get their check, and the button goes to the next one.
-import { mountAuth, loginUrl, API_BASE } from '/leaderboards/auth.js?v=33';
+import { mountAuth, loginUrl, API_BASE } from '/leaderboards/auth.js?v=34';
 
 const next = document.getElementById('next');
 const note = document.getElementById('note');
@@ -165,14 +163,12 @@ if (!me.signedIn) {
     // elvis: read from OBS, he has no Twitch to add.
     const house = s ? null : await fetch(`${API_BASE}/me/live/flyingelvi`, { credentials: 'include', cache: 'no-store' });
     if (house?.ok && (await house.json()).owner) {
-      for (const id of ['s-app', 's-twitch']) done(id);
+      for (const id of ['s-card', 's-twitch']) done(id);
       go('Open my live page', '/live/', 'You\'re all set: your stream is read from OBS.');
     } else if (!s) {
-      const phone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-      if (phone) go('Get the app', '/?install=1', 'Your gamertag is linked. The app is next.');
-      else go('Get the app', '#s-app', 'Your gamertag is linked. Next, open this page on your phone and get the app.');
+      go('Put my card on the web', '/playercards/?consent=1', 'Your gamertag is linked. Your card is next.');
     } else {
-      done('s-app');
+      if (me.webCard) done('s-card');
       if (s.twitch) done('s-twitch');
       if (!s.twitch) go('Add my Twitch channel', '/?stream=1', 'One step left.');
       else go('Open My stream', '/?stream=1', `You're all set with twitch.tv/${s.twitch}.`);

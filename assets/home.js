@@ -5,8 +5,8 @@
 //   3. linked          -> your card and your last games
 // Any Discord account signs in: no server of the bot needed (web only players).
 
-import { mountAuth, linkGamertag, searchClub, trackClub, loginUrl, API_BASE as API }
-  from '/leaderboards/auth.js?v=34';
+import { mountAuth, linkGamertag, searchClub, trackClub, loginUrl, ask, ACTIVITY, API_BASE as API }
+  from '/leaderboards/auth.js?v=35';
 import * as cardJs from '/playercards/card.js';
 const { renderCard, FACES, PREMIUM_FACES, FACE_ORDER } = cardJs;
 // Absent until the server's card.js has it (Nov 11): the emoji meanwhile.
@@ -459,7 +459,7 @@ async function questAction(aBox) {
   note.className = 'home-msg';
   note.setAttribute('role', 'status');
   b.addEventListener('click', async () => {
-    if (skip && !confirm('Abandon this challenge?\n\nIt unlocks nothing — its sequel waits for a real completion.')) return;
+    if (skip && !await ask('Abandon this challenge?\n\nIt unlocks nothing — its sequel waits for a real completion.')) return;
     b.disabled = true;
     try {
       const r = await fetch(`${API}/me/quest`, {
@@ -892,8 +892,8 @@ async function themeBlock(aBox) {
       quest.textContent = `Quest: ${t.quest}. ${t.description}.`;
       if (t.active) {
         quest.textContent += ` ${t.count}/${t.target} so far, ${t.games} game${t.games === 1 ? '' : 's'} played.`;
-        buttons.push(button('Give up', false, () => {
-          if (confirm(`Give up on ${t.quest}? Its progress is lost.`)) act({ action: 'quit' }, 'Quest dropped.');
+        buttons.push(button('Give up', false, async () => {
+          if (await ask(`Give up on ${t.quest}? Its progress is lost.`)) act({ action: 'quit' }, 'Quest dropped.');
         }));
       } else if (running) {
         quest.textContent += ` One theme quest at a time: finish ${running.quest} (${running.name}) first, or give up on it.`;
@@ -964,7 +964,7 @@ function signAction(aBox, aNote) {
       off.className = 'btn';
       off.textContent = 'Remove signature';
       off.addEventListener('click', async () => {
-        if (!confirm('Remove the signature from your card?')) return;
+        if (!await ask('Remove the signature from your card?')) return;
         await save({ kind: 'none' }, off);
       });
       row.append(off);
@@ -1464,7 +1464,9 @@ $('log').addEventListener('click', (e) => {
 
 // ── which page: last, once every declaration above exists ─────────────
 me = await mountAuth();
-if (!me.signedIn) {
+if (!me.signedIn && ACTIVITY) {
+  ACTIVITY.failed(); // in Discord nobody signs in here: the server didn't answer
+} else if (!me.signedIn) {
   show('out');
 } else if (!me.gamertag) {
   show('link');

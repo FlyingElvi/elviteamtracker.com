@@ -1,5 +1,6 @@
 // The Discord Activity shell: who is here, in which server, and what they came
-// for: the server setup, its tournament, or one team's weeks and lineups (the Manage page).
+// for: their own page (the site's Overview), the server setup, its tournament, or one
+// team's weeks and lineups (the Manage page).
 // Page -> Discord's proxy -> our site (these files) and our server (/id). The
 // page never says who it is: Discord gives it a one-time code, our server
 // checks that code and answers with a session.
@@ -13,6 +14,9 @@
   // page serves the dev bot and the real one.
   var CLIENT_ID = (/^(\d+)\.discordsays\.com$/.exec(location.hostname) || [])[1];
   var TOURNAMENT = -1;              // asked for in a team's place (the bot's ActivityTeams)
+  var HOME = -2;                    // and so is the person's own page
+  // Discord may still open this folder as its root (the portal's URL Mappings): the site is out of reach then.
+  var SITE = /^\/activity\//.test(location.pathname);
   var sdk = null;
   var session = null;
   // Discord's own strip covers the top of the page on a phone only (base.css).
@@ -97,15 +101,23 @@
       return signIn().then(function () { return signedIn('GET', base + 'start'); }).then(function (who) {
         // What they clicked in Discord, else what this page showed before a
         // refresh, else the setup, or their team when they only run one.
+        who.asked = fresh(who.asked);
         var kept = /^#team=(\d+)$/.exec(location.hash);
-        var wanted = who.asked ? who.asked.team : kept ? Number(kept[1]) : location.hash === '#tournament' ? TOURNAMENT : 0;
+        who.home = who.home && SITE;
+        var wanted = who.asked ? who.asked.team : kept ? Number(kept[1]) : location.hash === '#tournament' ? TOURNAMENT
+          : /^#(setup|teams)$/.test(location.hash) || !who.home ? 0 : HOME;
+        if (wanted === HOME && !who.home) wanted = 0;
         var team = who.teams.filter(function (t) { return t.team === wanted; })[0];
-        if (!team && !who.manager && who.teams.length === 1) team = who.teams[0];
+        if (!team && wanted !== HOME && !who.manager && who.teams.length === 1) team = who.teams[0];
         var tournament = who.manager && wanted === TOURNAMENT;
-        watch(base, who.asked ? who.asked.at : 0, team ? team.team : tournament ? TOURNAMENT : 0);
+        watch(base, who.asked ? who.asked.at : 0, team ? team.team : tournament || wanted === HOME ? wanted : 0);
+        if (who.home) tabs(who, team ? team.team : wanted);
+        if (wanted === HOME) return site(base);
+        if (who.home && location.hash === '#teams' && !who.asked) return pickTeam(base, who.teams);
         if (team) return manage(base, team);
         if (location.hash) clean();
         if (tournament) history.replaceState(null, '', '#tournament');
+        else if (who.home) history.replaceState(null, '', '#setup');
         if (!who.manager && who.teams.length) return pickTeam(base, who.teams);
         return ServerPanel.mount(root, {
           crest: function (clubId) { return files + '/crest/' + clubId + '?server=' + sdk.guildId; },
@@ -119,6 +131,85 @@
       if (err && err.status === 403) message('For managers', err.message);
       else message('Couldn’t open this', String(err && err.message || err), true);
     });
+  }
+
+  // The site's own pages, in a frame: the same files as on elviteamtracker.com, which find
+  // here (their auth.js) the person's session and the way out to the browser.
+  function site(base) {
+    var opened = null;
+    window.SiteHost = {
+      api: location.origin + '/api',
+      phone: document.documentElement.classList.contains('phone'),
+      session: function () {
+        if (!opened || opened.until < Date.now()) {
+          var mine = opened = { until: Date.now() + 60000 };
+          mine.answer = signedIn('GET', base + 'site').then(function (got) {
+            mine.until = got.expiresAt * 1000 - 600000;
+            return got.session;
+          });
+          mine.answer.catch(function () { if (opened === mine) opened = null; });
+        }
+        return opened.answer;
+      },
+      open: function (url) { sdk.commands.openExternalLink({ url: url }).catch(function () { /* they said no */ }); },
+      failed: function () { message('The stat server didn’t answer', 'Try again in a moment.', true); }
+    };
+    history.replaceState(null, '', '#home');
+    return window.SiteHost.session().then(function () {
+      var frame = document.createElement('iframe');
+      frame.className = 'site';
+      frame.title = 'Elvi’s Team Tracker';
+      frame.src = '/';
+      root.replaceChildren(frame);
+    });
+  }
+
+  // From his own page to what he runs here, and back: for who runs something only.
+  function tabs(who, on) {
+    var old = document.getElementById('tabs');
+    if (old) old.remove();
+    var list = [[HOME, 'My page', '#home']];
+    if (who.teams.length > 3) list.push([null, 'Teams', '#teams']);
+    else who.teams.forEach(function (t) { list.push([t.team, t.name, '#team=' + t.team]); });
+    if (who.manager) list.push([0, 'Server setup', '#setup']);
+    if (list.length < 2) return;
+    var bar = document.createElement('nav');
+    bar.id = 'tabs';
+    bar.setAttribute('aria-label', 'Yours');
+    list.forEach(function (t) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = t[1];
+      if (t[0] === on || t[0] === null && on > 0 || t[0] === 0 && on === TOURNAMENT) b.setAttribute('aria-current', 'page');
+      b.onclick = function () {
+        clean();
+        history.replaceState(null, '', t[2]);
+        again();
+      };
+      bar.append(b);
+    });
+    document.documentElement.classList.add('tabbed');
+    document.body.prepend(bar);
+  }
+
+  // A click in Discord counts once: after it, the page goes where its own tabs say.
+  function fresh(asked) {
+    var seen = 0;
+    try {
+      seen = Number(sessionStorage.getItem('asked') || 0);
+      if (asked) sessionStorage.setItem('asked', asked.at);
+    } catch (err) { /* no storage here: as before */ }
+    return asked && asked.at > seen ? asked : null;
+  }
+
+  // Starts this page over. Discord's kit talks to the page named as the referrer, and a plain
+  // reload names this one: without a referrer it talks to whoever holds the frame, Discord.
+  function again() {
+    var meta = document.createElement('meta');
+    meta.name = 'referrer';
+    meta.content = 'no-referrer';
+    document.head.append(meta);
+    location.reload();
   }
 
   // The address without what the Manage page keeps in it. The rest is Discord's.
@@ -141,7 +232,7 @@
         at = now.asked.at;
         if (now.asked.team === team) return;
         clean();
-        location.reload();
+        again();
       }, function () { /* next time */ });
     }, 4000);
   }
@@ -155,7 +246,7 @@
       var b = document.createElement('button');
       b.className = 'btn big';
       b.textContent = t.name;
-      b.onclick = function () { location.hash = 'team=' + t.team; location.reload(); };
+      b.onclick = function () { location.hash = 'team=' + t.team; again(); };
       box.append(b);
     });
   }

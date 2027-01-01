@@ -608,6 +608,7 @@
       var ok = el('button.btn.go', { type: 'submit', disabled: busy || !state.text.trim() }, 'Use');
       return screen('A logo for ' + club.name, 'It shows with its scores and on its players’ cards.',
         !have && state.asked && el('p.lead', {}, 'Loading…'),
+        club.logo && choice('Keep the current logo', null, back, { badge: crest(club) }),
         have && choice('Use this server’s icon', have.icon ? null : 'This server has no icon yet.', function () {
           use({ from: 'server' }, { src: have.icon, soon: true });
         }, { badge: badge(data.name, have.icon), disabled: !have.icon }),

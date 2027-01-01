@@ -1,11 +1,11 @@
-// The members' pages /fc/, /myleagues/ and /manage/: neutral shells, filled here for who may see them. A file of its own
+// The members' pages /fc/ and /myleagues/: neutral shells, filled here for who may see them. A file of its own
 // since Jan 1, 2027: inside the Discord Activity no script written in a page runs.
-import { mountAuth, ask, ACTIVITY, API_BASE } from '/leaderboards/auth.js?v=38';
+import { mountAuth, ask, ACTIVITY, API_BASE } from '/leaderboards/auth.js?v=37';
 
 // My leagues is a static file of the site, like the cards (the API sends JSON only). It lives in /activity/: the
 // Activity's own My seasons tab shows the same deck. Bump its v when seasons.js / seasons.css change (here and in
 // activity/app.js): the phones keep files. The other page's code and look come from the API, for this session only.
-const SEASONS = '?v=44';
+const SEASONS = '?v=43';
 const LEAGUES = location.pathname === '/myleagues/';
 
 const box = document.querySelector('#members .wrap');
@@ -41,27 +41,7 @@ if (!me.available) slow();
 else if (!mine) none('Page not found', '<a href="/">Back to the home page</a>');
 else if (LEAGUES) load(`/activity/seasons.css${SEASONS}`, `/activity/seasons.js${SEASONS}`);
 else if (!ACTIVITY) load(`${API_BASE}${location.pathname}app.css`, `${API_BASE}${location.pathname}app.js`, true);
-else if (location.pathname === '/manage/') {
-  // The page of any team he runs, the way the shell holds the ones of this server: its files from there too.
-  let lot = null, seen = null;
-  window.ManageHost = {
-    files: ACTIVITY.files,
-    async call(aMethod, aPath, aBody) {
-      // No socket through Discord, and the public API has no version alone: the week on screen has it, asked again now and then.
-      if (aPath === '/manage/version') {
-        if (!lot) return { v: 0 };
-        if (!seen || seen.lot !== lot || Date.now() - seen.at > 10000) {
-          seen = { lot, at: Date.now(), v: 0 };
-          seen.v = (await ACTIVITY.call('GET', `/manage/week?lot=${lot}`)).version || 0;
-        }
-        return { v: seen.v };
-      }
-      lot = /^\/manage\/week\?lot=(\d+)/.exec(aPath)?.[1] ?? lot;
-      return ACTIVITY.call(aMethod, aPath, aBody);
-    },
-  };
-  load(`${ACTIVITY.files}/manage/app.css`, `${ACTIVITY.files}/manage/app.js`);
-} else {
+else {
   try {
     load(...await Promise.all([file('app.css', 'text/css'), file('app.js', 'text/javascript')]));
   } catch { slow(); }

@@ -171,13 +171,6 @@
         }
         return opened.answer;
       },
-      files: files,
-      call: siteCall,
-      playbook: function (query) {
-        playbookOver(query, function (method, path, body) {
-          return siteCall(method, path + '?club=' + encodeURIComponent(new URLSearchParams(query).get('club') || ''), body);
-        }, 'My leagues');
-      },
       open: function (url) { sdk.commands.openExternalLink({ url: url }).catch(function () { /* they said no */ }); },
       failed: function () { message('The stat server didn’t answer', 'Try again in a moment.', true); },
       run: run,
@@ -189,21 +182,6 @@
         if (bar) bar.classList.toggle('open', open);
       }
     };
-  }
-
-  // The site's API, for this person: what its pages would ask with their cookie.
-  function siteCall(method, path, body) {
-    return window.SiteHost.session().then(function (key) {
-      var headers = { Authorization: 'Bearer ' + key };
-      if (body) { headers['Content-Type'] = 'application/json'; headers['X-ETT'] = '1'; }
-      return timeout(fetch('/api' + path, { method: method, headers: headers, cache: 'no-store', credentials: 'omit',
-        body: body ? JSON.stringify(body) : undefined }), 30000);
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (out) {
-        if (res.ok) return out;
-        throw Object.assign(new Error(out.error || 'HTTP ' + res.status), { status: res.status });
-      });
-    });
   }
 
   // Another page of the Activity: this one starts over on it.
@@ -236,7 +214,7 @@
     if (document.getElementById('bar')) return;
     var bar = document.createElement('div');
     bar.id = 'bar';
-    bar.append(frame('bar', 'Menu', 'bar.html?v=2'));
+    bar.append(frame('bar', 'Menu', 'bar.html?v=1'));
     document.documentElement.classList.add('barred');
     document.body.prepend(bar);
   }
@@ -349,7 +327,7 @@
     var tree = box.attachShadow({ mode: 'open' });
     var css = document.createElement('link');
     css.rel = 'stylesheet';
-    css.href = 'seasons.css?v=44';
+    css.href = 'seasons.css?v=43';
     var deck = document.createElement('div');
     var host = window.SeasonsHost = { root: deck, call: window.ManageHost.call };
     return new Promise(function (done, failed) {
@@ -357,7 +335,7 @@
       css.onload = function () {
         var app = document.createElement('script');
         app.type = 'module';
-        app.src = 'seasons.js?v=44';
+        app.src = 'seasons.js?v=43';
         app.onload = function () { done(host); };
         app.onerror = failed;
         document.body.append(app);
@@ -369,18 +347,15 @@
   // The team's Playbook, over everything: a page of its own in a frame, so its
   // keys, names and look stay its own. Closing only hides it: what was being
   // drawn is still there.
-  var playbook = null, drawn = null;
-  function openPlaybook(link) { playbookOver(new URL(link.getAttribute('href'), location.href).search, window.ManageHost.call, 'My seasons'); }
-  function playbookOver(query, call, from) {
-    if (playbook && drawn !== query) { playbook.remove(); playbook = null; }   // another team's
-    drawn = query;
+  var playbook = null;
+  function openPlaybook(link) {
     if (playbook) {
       playbook.hidden = false;
       if (playbook.contentWindow.shown) playbook.contentWindow.shown();
     } else {
+      var query = new URL(link.getAttribute('href'), location.href).search;
       window.PlaybookHost = {
-        call: call,
-        from: from,
+        call: window.ManageHost.call,
         close: function () { playbook.hidden = true; document.body.classList.remove('in-playbook'); },
         browser: function (play) {
           sdk.commands.openExternalLink({ url: 'https://elviteamtracker.com/playbook/' + query + '&play=' + play })

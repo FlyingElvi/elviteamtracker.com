@@ -132,7 +132,13 @@
       else img.onload = function () { seen[src] = true; show(); };
       return box;
     }
-    function crest(club) { return badge(club.name, api.crest && api.crest(club.clubId)); }
+    // A logo just picked shows at once: the bot's own copy of it takes up to a minute.
+    var picked = {};
+    function crest(club) {
+      var now = picked[club.clubId] || {};
+      if (now.text) return el('span.badge.logo.emoji', { 'aria-hidden': 'true' }, now.text);
+      return badge(club.name, now.src || api.crest && api.crest(club.clubId) + (now.at ? '&at=' + now.at : ''));
+    }
     function crested(club) { return el('span.crested', {}, crest(club), club.name); }
 
     function choice(title, text, onclick, more) {
@@ -540,6 +546,10 @@
         choice('Channel', null, function () { go({ name: 'editChannel', club: state.club, draft: draft, filter: '' }); },
           { extra: draft.channelId === club.channelId || !c ? where(club)
             : where({ channelId: c.id, channel: c.name, category: c.category, check: c.check }) }),
+        data.logos && api.logos && choice('Logo', (picked[club.clubId] || {}).soon ? 'On its way, it takes about a minute.'
+          : club.logo ? 'Shows with its scores and on its players’ cards.' : 'This server’s icon, or an emoji.',
+          function () { go({ name: 'logo', club: state.club, draft: draft, filter: '', text: '', have: null }); },
+          { badge: crest(club) }),
         radios('kind', 'What is it to this server?', KINDS.map(function (k) {
           return { id: k.id, title: k.title, text: k.text, off: k.id !== 'primary' && k.id !== club.kind && !others.length
             && (club.kind === 'primary' ? 'It is your only team, and ' + (k.id === 'scout' ? 'a rival' : 'an affiliate')
@@ -559,6 +569,59 @@
         state.draft.channelId = id;
         show([stack[0], { name: 'edit', club: state.club, draft: state.draft }]);
       }));
+    }
+
+    // Its logo in this server: the server's icon, one of its emojis, or any other.
+    function logoScreen(state) {
+      var club = clubOf(state);
+      if (!club) return gone();
+      function use(body, look) {
+        run('logo', Object.assign({ clubId: club.clubId, platform: club.platform }, body), function () {
+          picked[club.clubId] = look;
+          show([stack[0], { name: 'edit', club: state.club, draft: state.draft }]);
+        });
+      }
+      function emojiUrl(id) { return 'https://cdn.discordapp.com/emojis/' + id + '.png?size=64'; }
+      if (!state.have && !state.asked) {
+        state.asked = true;
+        api.logos().then(function (got) { state.have = got; }, function (err) { state.asked = false; problem = err.message; })
+          .then(function () { if (top() === state) draw(); });
+      }
+      var have = state.have, all = have ? have.emojis : [];
+      var grid = el('div.emojis', {});
+      function fill() {
+        var wanted = state.filter.trim().toLowerCase().replace(/:/g, '');
+        grid.replaceChildren.apply(grid, all.filter(function (e) { return !wanted || e.name.toLowerCase().indexOf(wanted) >= 0; })
+          .map(function (e) {
+            return el('button.emoji-pick', { type: 'button', title: ':' + e.name + ':', 'aria-label': e.name, disabled: busy,
+              onclick: function () { use({ from: 'emoji', emoji: e.id }, { src: emojiUrl(e.id), soon: true }); } },
+              el('img', { src: emojiUrl(e.id), alt: '', loading: 'lazy' }));
+          }));
+      }
+      fill();
+      function typed() {
+        var text = state.text.trim();
+        var id = (/(\d{15,22})/.exec(text) || [])[1];
+        var named = all.filter(function (e) { return e.name.toLowerCase() === text.toLowerCase().replace(/:/g, ''); })[0];
+        use({ from: 'emoji', emoji: text }, id || named ? { src: emojiUrl(id || named.id), soon: true } : { text: text, soon: true });
+      }
+      var ok = el('button.btn.go', { type: 'submit', disabled: busy || !state.text.trim() }, 'Use');
+      return screen('A logo for ' + club.name, 'It shows with its scores and on its players’ cards.',
+        !have && state.asked && el('p.lead', {}, 'Loading…'),
+        have && choice('Use this server’s icon', have.icon ? null : 'This server has no icon yet.', function () {
+          use({ from: 'server' }, { src: have.icon, soon: true });
+        }, { badge: badge(data.name, have.icon), disabled: !have.icon }),
+        all.length > 0 && el('section', {}, el('h2', {}, 'This server’s emojis'),
+          all.length > 24 && el('input.in', { type: 'text', placeholder: 'Find an emoji', 'aria-label': 'Find an emoji', autocomplete: 'off',
+            value: state.filter, oninput: function (e) { state.filter = e.target.value; fill(); } }), grid),
+        have && el('section', {}, el('h2', {}, all.length ? 'Another emoji' : 'An emoji'),
+          el('form.paste', { onsubmit: function (e) { e.preventDefault(); if (!busy && state.text.trim()) typed(); } },
+            el('input.in', { type: 'text', 'aria-label': 'An emoji, or its link', placeholder: 'An emoji, or its link', autocomplete: 'off',
+              maxLength: 200, value: state.text, disabled: busy, oninput: function (e) { state.text = e.target.value; ok.disabled = !state.text.trim(); } }), ok),
+          el('p.hint', {}, 'From another server: right-click the emoji in Discord, then Copy Link.')),
+        club.logo && button('Remove its logo', 'stop.big', function () {
+          use({ from: 'none' }, { at: Date.now() });
+        }));
     }
 
     function removeScreen(state) {
@@ -617,7 +680,7 @@
     // ---------------------------------------------------------------- draw
 
     var SCREENS = { home: homeScreen, which: whichScreen, kind: kindScreen, rivalOf: rivalOfScreen, place: placeScreen,
-      ready: readyScreen, added: addedScreen, edit: editScreen, editChannel: editChannelScreen, remove: removeScreen, fix: fixScreen,
+      ready: readyScreen, added: addedScreen, edit: editScreen, logo: logoScreen, editChannel: editChannelScreen, remove: removeScreen, fix: fixScreen,
       post: postScreen };
     var kit = { radios: radios, note: function () { return note; }, homeState: function () { return stack[0]; }, el: el, badge: badge, crest: crest, crested: crested, choice: choice, button: button, screen: screen,
       go: go, back: back, show: show, home: home, run: run, draw: draw, channel: channel, channelPath: channelPath,

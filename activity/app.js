@@ -142,6 +142,7 @@
           setup: function () { return signedIn('GET', base + (tournament ? 'tournament' : 'setup')); },
           members: function (name) { return signedIn('GET', base + 'members?name=' + encodeURIComponent(name)); },
           search: function (name) { return signedIn('GET', base + 'search?name=' + encodeURIComponent(name)); },
+          logos: function () { return signedIn('GET', base + 'logos'); },
           send: function (action, body) { return signedIn('POST', base + action, body); }
         }, tournament);
       });

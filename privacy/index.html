@@ -33,10 +33,12 @@
 <p class="updated">Last updated: January 1, 2027</p>
 
 <div class="note">
-  <p><strong>The short version.</strong> The bot stores Discord <em>ids</em> — server, channel,
-  and your user id if you link yourself — plus public EA match data. It <strong>cannot read your
-  messages</strong>: it never requested that permission from Discord. Nothing is sold, shared,
-  or used for advertising, and there is no analytics on this website. Ask and your link is
+  <p><strong>The short version.</strong> The bot stores Discord <em>ids</em> (servers, channels and
+  their members), the names members go by in those servers, your gamertag if you link yourself,
+  and the stats questions you ask it, plus public EA match data. It <strong>cannot read your
+  conversations</strong>: it never requested that permission from Discord. Nothing is sold or
+  used for advertising, and there is no analytics on this website. A stats question the bot
+  can't answer itself may go to an <a href="#ai">AI model</a>. Ask and your link is
   deleted. Your player card goes on this website only if <strong>you</strong> press its
   🌐 Web button and agree — and then it is public.<!--LB EA's public match statistics can also be
   browsed by in-game name on the <a href="/leaderboards/">leaderboards</a>, by members signed in
@@ -90,12 +92,13 @@ support server linked at the bottom of this page.</p>
     <tr><td>That you linked on this website without sharing a server with the bot (a <em>web only</em> player), and when</td><td>Only when you link on this website. It is dropped as soon as you share a server with the bot.</td></tr>
     <tr><td>Your user id on a sign-up sheet or a lineup</td><td>When you click to answer one.</td></tr>
     <tr><td>What you type into the bot's own dialogs</td><td>Only when you type it — a note for the players, a comment between coaches, a name for a week. Stored as typed, and shown where you put it.</td></tr>
-    <tr><td>Your user id on a server roster used to gate optional features</td><td>Only on servers where those features are switched on.</td></tr>
+    <tr><td>The member list of a server: user ids, the names members go by there, and who holds the team roles a manager picked</td><td>For every server the bot is in, refreshed every hour. It is used to know which players share a server with you and who can manage a team. It is never shown as a list.</td></tr>
+    <tr><td>A stats question you ask the bot, and its answer</td><td>When <strong>you</strong> mention the bot, or reply to one of its stats answers. Kept to follow up and to fix wrong answers.</td></tr>
     <tr><td>That you chose to put your player card on the web, and when</td><td>Only when <strong>you</strong> press <strong>🌐 Web</strong> under your card and agree. See <a href="#webcards">Player cards on the web</a>.</td></tr>
     <tr><td>Your Twitch channel name, and when you last started your live page</td><td>When <strong>you</strong> add your channel, in your menu on this website or in a lobby's panel — or, for a few streamers, when the maintainer sets it up. See <a href="#livepages">Live pages</a>.</td></tr>
   </tbody>
 </table>
-<p>That's the whole list. The bot stores no Discord username, avatar, email address, IP address
+<p>That's the whole list. The bot stores no Discord avatar, email address, IP address
 or payment information, and it has no accounts of its own. The one exception is yours to make:
 if you put your card on the web, a copy of your Discord avatar picture is published with it —
 see below.</p>
@@ -148,13 +151,14 @@ viewer does, to build a live page of your games.</p>
 
 <h2 id="notstored">3. What is not stored</h2>
 <ul>
-  <li><strong>Message content.</strong> The bot does not have Discord's Message Content intent.
-  It is technically incapable of reading what people write, in any channel, including ones it
-  can see. The only text it keeps is what you type into its own dialogs, listed above.</li>
+  <li><strong>Your conversations.</strong> The bot does not have Discord's Message Content intent:
+  Discord only gives it the text of messages that mention it or reply to it. It cannot read
+  anything else people write, in any channel, including ones it can see. The text it keeps is
+  what you type into its own dialogs and what you ask it, listed above.</li>
   <li><strong>Direct messages.</strong> Never read, never stored.</li>
   <li><strong>Voice.</strong> The bot never joins a voice channel.</li>
-  <li><strong>Your member list</strong>, beyond the roster described above on the servers that
-  use it. It is a list of ids and nothing else — no names, no join dates, no roles.</li>
+  <li><strong>More about a server's members</strong> than the list described above — no join
+  dates, and no roles other than the team roles a manager picked.</li>
   <li><strong>Anything about you as a person</strong> — no email, no real name, no location, no
   device or browser information, no advertising identifiers.</li>
 </ul>
@@ -192,8 +196,12 @@ for itself. You <a href="#site">sign in with Discord</a> to see them.</p> LB-->
   <!--LB <li><strong>Anyone signed in with Discord</strong> can see the <a href="/leaderboards/">leaderboards</a>: EA's public match
   statistics by in-game name, for the clubs the bot tracks, never a Discord name, id or
   avatar.</li> LB-->
-  <li><strong>Nobody else.</strong> Data is not sold, rented, licensed, shared with advertisers
-  or analytics companies, or handed to any third party.</li>
+  <li id="ai"><strong>An AI model, for some stats questions.</strong> Stats questions are answered
+  on our own server. When it can't work one out, the question, your gamertag and the earlier
+  answer you replied to, if any, may go to an AI model (Claude, by Anthropic). Your Discord id
+  is not added to it.</li>
+  <li><strong>Nobody else.</strong> Data is not sold, rented, licensed, or shared with advertisers
+  or analytics companies, and nothing else is handed to a third party.</li>
   <li><strong>The maintainer</strong> can see the database, because it runs on their machine.</li>
   <li>It may be disclosed if the law actually requires it — which has never happened.</li>
 </ul>

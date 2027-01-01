@@ -618,7 +618,7 @@
           el('form.paste', { onsubmit: function (e) { e.preventDefault(); if (!busy && state.text.trim()) typed(); } },
             el('input.in', { type: 'text', 'aria-label': 'An emoji, or its link', placeholder: 'An emoji, or its link', autocomplete: 'off',
               maxLength: 200, value: state.text, disabled: busy, oninput: function (e) { state.text = e.target.value; ok.disabled = !state.text.trim(); } }), ok),
-          el('p.hint', {}, 'From another server: right-click the emoji in Discord, then Copy Link.')),
+          el('p.hint', {}, 'From another server: right-click the emoji in Discord, then Copy Media Link.')),
         club.logo && button('Remove its logo', 'stop.big', function () {
           use({ from: 'none' }, { at: Date.now() });
         }));

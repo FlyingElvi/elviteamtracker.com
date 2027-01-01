@@ -239,7 +239,7 @@ code {
   .cmds thead { display: none; }
   .cmds tr { border-bottom: 1px solid var(--line); padding: 10px 0; }
   .cmds td { border: 0; padding: 2px 0; }
-  .cmds td:first-child { white-space: normal; }
+  .cmds td:first-child { white-space: normal; width: auto; }
 }
 
 /* ---------- steps ---------- */

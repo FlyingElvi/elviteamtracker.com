@@ -101,19 +101,20 @@
       return signIn().then(function () { return signedIn('GET', base + 'start'); }).then(function (who) {
         // What they clicked in Discord, else what this page showed before a
         // refresh, else the setup, or their team when they only run one.
+        var last = who.asked ? who.asked.at : 0;   // already answered or not, that click is not news to watch()
         who.asked = fresh(who.asked);
         var kept = /^#team=(\d+)$/.exec(location.hash);
         who.home = who.home && SITE;
         var wanted = who.asked ? who.asked.team : kept ? Number(kept[1]) : location.hash === '#tournament' ? TOURNAMENT
-          : /^#(setup|teams)$/.test(location.hash) || !who.home ? 0 : HOME;
+          : location.hash === '#setup' || !who.home ? 0 : HOME;
         if (wanted === HOME && !who.home) wanted = 0;
         var team = who.teams.filter(function (t) { return t.team === wanted; })[0];
         if (!team && wanted !== HOME && !who.manager && who.teams.length === 1) team = who.teams[0];
         var tournament = who.manager && wanted === TOURNAMENT;
-        watch(base, who.asked ? who.asked.at : 0, team ? team.team : tournament || wanted === HOME ? wanted : 0);
-        if (who.home) tabs(who, team ? team.team : wanted);
-        if (wanted === HOME) return site(base);
-        if (who.home && location.hash === '#teams' && !who.asked) return pickTeam(base, who.teams);
+        watch(base, last, team ? team.team : tournament || wanted === HOME ? wanted : 0);
+        if (who.home) host(base, who, team ? team.team : wanted);
+        if (wanted === HOME) return site();
+        if (who.home) header();
         if (team) return manage(base, team);
         if (location.hash) clean();
         if (tournament) history.replaceState(null, '', '#tournament');
@@ -133,10 +134,12 @@
     });
   }
 
-  // The site's own pages, in a frame: the same files as on elviteamtracker.com, which find
-  // here (their auth.js) the person's session and the way out to the browser.
-  function site(base) {
+  // What the site's own pages (their auth.js) find here, in a frame: the person's session, the way
+  // out to the browser, and for who runs something here, the header's Manage: this server's teams, its setup.
+  function host(base, who, on) {
     var opened = null;
+    var run = who.teams.map(function (t) { return { team: t.team, label: t.name, on: t.team === on, hash: '#team=' + t.team }; });
+    if (who.manager) run.push({ team: 0, label: 'Server setup', on: on === 0 || on === TOURNAMENT, hash: '#setup' });
     window.SiteHost = {
       api: location.origin + '/api',
       phone: document.documentElement.classList.contains('phone'),
@@ -152,43 +155,50 @@
         return opened.answer;
       },
       open: function (url) { sdk.commands.openExternalLink({ url: url }).catch(function () { /* they said no */ }); },
-      failed: function () { message('The stat server didn’t answer', 'Try again in a moment.', true); }
+      failed: function () { message('The stat server didn’t answer', 'Try again in a moment.', true); },
+      run: run,
+      manage: function (i) { to(run[i].hash); },
+      page: function (path) { to('#home=' + path); },
+      bar: function (height, open) {
+        document.documentElement.style.setProperty('--bar', height + 'px');
+        var bar = document.getElementById('bar');
+        if (bar) bar.classList.toggle('open', open);
+      }
     };
+  }
+
+  // Another page of the Activity: this one starts over on it.
+  function to(hash) {
+    clean();
+    history.replaceState(null, '', hash);
+    again();
+  }
+
+  // The site itself, on the page asked from the header over one of ours, else the Overview.
+  function site() {
+    var page = new URL((/^#home=(\/.*)$/.exec(location.hash) || [0, '/'])[1], location.origin);
     history.replaceState(null, '', '#home');
     return window.SiteHost.session().then(function () {
-      var frame = document.createElement('iframe');
-      frame.className = 'site';
-      frame.title = 'Elvi’s Team Tracker';
-      frame.src = '/';
-      root.replaceChildren(frame);
+      root.replaceChildren(frame('site', 'Elvi’s Team Tracker',
+        page.origin === location.origin ? page.pathname + page.search + page.hash : '/'));
     });
   }
 
-  // From his own page to what he runs here, and back: for who runs something only.
-  function tabs(who, on) {
-    var old = document.getElementById('tabs');
-    if (old) old.remove();
-    var list = [[HOME, 'My page', '#home']];
-    if (who.teams.length > 3) list.push([null, 'Teams', '#teams']);
-    else who.teams.forEach(function (t) { list.push([t.team, t.name, '#team=' + t.team]); });
-    if (who.manager) list.push([0, 'Server setup', '#setup']);
-    if (list.length < 2) return;
-    var bar = document.createElement('nav');
-    bar.id = 'tabs';
-    bar.setAttribute('aria-label', 'Yours');
-    list.forEach(function (t) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = t[1];
-      if (t[0] === on || t[0] === null && on > 0 || t[0] === 0 && on === TOURNAMENT) b.setAttribute('aria-current', 'page');
-      b.onclick = function () {
-        clean();
-        history.replaceState(null, '', t[2]);
-        again();
-      };
-      bar.append(b);
-    });
-    document.documentElement.classList.add('tabbed');
+  function frame(name, title, src) {
+    var f = document.createElement('iframe');
+    f.className = name;
+    f.title = title;
+    f.src = src;
+    return f;
+  }
+
+  // The same header over our own pages.
+  function header() {
+    if (document.getElementById('bar')) return;
+    var bar = document.createElement('div');
+    bar.id = 'bar';
+    bar.append(frame('bar', 'Menu', 'bar.html?v=1'));
+    document.documentElement.classList.add('barred');
     document.body.prepend(bar);
   }
 

@@ -1,0 +1,4 @@
+/* The header over the shell's page: only it shows, whatever room its frame takes while a menu is open. */
+html, body { margin: 0; padding: 0 !important; background: transparent; }
+html { color-scheme: dark; overflow: hidden; }
+.nav { position: relative; }

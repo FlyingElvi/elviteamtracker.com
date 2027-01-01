@@ -1,6 +1,6 @@
 // The members' pages /fc/ and /myleagues/: neutral shells, filled here for who may see them. A file of its own
 // since Jan 1, 2027: inside the Discord Activity no script written in a page runs.
-import { mountAuth, ask, ACTIVITY, API_BASE } from '/leaderboards/auth.js?v=36';
+import { mountAuth, ask, ACTIVITY, API_BASE } from '/leaderboards/auth.js?v=37';
 
 // My leagues is a static file of the site, like the cards (the API sends JSON only). It lives in /activity/: the
 // Activity's own My seasons tab shows the same deck. Bump its v when seasons.js / seasons.css change (here and in

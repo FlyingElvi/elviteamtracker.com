@@ -69,7 +69,24 @@
       client_id: CLIENT_ID, response_type: 'code', state: '', prompt: 'none', scope: ['identify']
     }).then(function (answer) {
       return call('POST', '/session', { code: answer.code });
-    }).then(function (opened) { session = opened.session; files = '/id/files/' + opened.files; });
+    }).then(function (opened) { session = opened.session; files = '/id/files/' + opened.files; }, function (err) {
+      if (err.status === 401) err.message = 'Discord is slow to sign you in right now. Try again in a minute.';
+      throw err;
+    });
+  }
+
+  // Discord takes some five sign-ins a minute, then refuses (Jan 1, 2027): a page that starts itself
+  // over hands its session to the next. Once only, so that opening the Activity always asks who is here.
+  function keep() {
+    try { if (session) sessionStorage.setItem('kept', JSON.stringify([session, files])); } catch (err) { /* asks again */ }
+  }
+  function kept() {
+    try {
+      var was = JSON.parse(sessionStorage.getItem('kept'));
+      sessionStorage.removeItem('kept');
+      if (was) { session = was[0]; files = was[1]; }
+      return !!was;
+    } catch (err) { return false; }
   }
 
   // A session lasts an hour: past it, sign in again and repeat, once.
@@ -98,14 +115,14 @@
         return null;
       }
       var base = '/servers/' + sdk.guildId + '/';
-      return signIn().then(function () { return signedIn('GET', base + 'start'); }).then(function (who) {
+      return (kept() ? Promise.resolve() : signIn()).then(function () { return signedIn('GET', base + 'start'); }).then(function (who) {
         // What they clicked in Discord, else what this page showed before a
         // refresh, else the setup, or their team when they only run one.
         var last = who.asked ? who.asked.at : 0;   // already answered or not, that click is not news to watch()
         who.asked = fresh(who.asked);
-        var kept = /^#team=(\d+)$/.exec(location.hash);
+        var inHash = /^#team=(\d+)$/.exec(location.hash);
         who.home = who.home && SITE;
-        var wanted = who.asked ? who.asked.team : kept ? Number(kept[1]) : location.hash === '#tournament' ? TOURNAMENT
+        var wanted = who.asked ? who.asked.team : inHash ? Number(inHash[1]) : location.hash === '#tournament' ? TOURNAMENT
           : location.hash === '#setup' || !who.home ? 0 : HOME;
         if (wanted === HOME && !who.home) wanted = 0;
         var team = who.teams.filter(function (t) { return t.team === wanted; })[0];
@@ -219,6 +236,7 @@
     meta.name = 'referrer';
     meta.content = 'no-referrer';
     document.head.append(meta);
+    keep();
     location.reload();
   }
 

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your own live page — Elvi's Team Tracker</title>
+<meta name="description" content="Stream EA NHL Pro Clubs on Twitch? The bot reads your stream and builds your live page: score, win probability, lineups and scouting, as the game goes.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/assets/logo-180.png">
+<meta property="og:title" content="Your own live page — Elvi's Team Tracker">
+<meta property="og:description" content="Link your Twitch, and your Pro Clubs games get a live page of their own.">
+<meta property="og:image" content="https://elviteamtracker.com/assets/logo-512.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="/assets/site.css?v=2">
+<style>
+  .golive { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 48px; align-items: center; }
+  .golive img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 18px; background: #0b0f14; }
+  /* The button waits for the sign-in's answer: its room is kept, nothing moves. */
+  #next { min-width: 220px; text-align: center; }
+  #next.wait { visibility: hidden; }
+  #note { margin: 14px 0 0; min-height: 1.68em; color: var(--fg-dim); font-size: 15px; }
+
+  .steps { list-style: none; counter-reset: step; padding: 0; margin: 22px 0 0; }
+  .steps > li { counter-increment: step; position: relative; margin: 0; padding: 0 0 26px 52px; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 32px; height: 32px;
+    border-radius: 50%; border: 1px solid var(--line); background: var(--bg-elev); color: var(--accent);
+    font-weight: 700; line-height: 30px; text-align: center; }
+  .steps > li:not(:last-child)::after { content: ""; position: absolute; left: 16px; top: 38px; bottom: 6px;
+    border-left: 1px solid var(--line); }
+  .steps > li.done::before { content: "✓"; background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  .steps h3 { margin: 0 0 4px; line-height: 32px; }
+  .steps p { margin: 0 0 6px; color: var(--fg-dim); }
+  .steps p strong { color: var(--fg); }
+
+  .help { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-elev); padding: 13px 16px; margin: 0 0 10px; }
+  .help summary { cursor: pointer; font-weight: 600; }
+  .help p { margin: 10px 0 0; color: var(--fg-dim); font-size: 15px; }
+  .help + p { margin-top: 16px; }
+  @media (max-width: 760px) {
+    .golive { grid-template-columns: 1fr; gap: 32px; }
+    .golive img { max-width: 300px; margin: 0 auto; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav"><div class="wrap">
+  <a class="nav-brand" href="/"><img src="/assets/logo-64.png" alt="" width="26" height="26">Elvi's Team Tracker</a>
+  <div class="nav-links">
+    <a href="/">Overview</a>
+    <a href="/changelog/">What's new</a>
+    <a href="/playercards/">Cards</a>
+    <!--LB <a href="/leaderboards/">Leaderboards</a> LB-->
+    <a href="/setup/" data-tail>Add the bot</a>
+  </div>
+</div></nav>
+
+<header class="hero"><div class="wrap golive">
+  <div>
+    <h1>Your games, on your own live page.</h1>
+    <p class="lede">Stream Pro Clubs on Twitch, and the bot reads your stream as you play: the score,
+    the win probability, both lineups and the scouting on the other club.</p>
+    <div class="cta-row">
+      <a class="btn btn-primary wait" id="next" href="/">Get started</a>
+      <a class="btn" href="#how">How it works</a>
+    </div>
+    <p id="note" role="status"></p>
+  </div>
+  <img src="img/live.webp" width="780" height="1390" alt="A live page on a phone: the score, the win probability, the goals and the team stats">
+</div></header>
+
+<main><div class="wrap">
+
+<section id="how">
+  <h2>Set it up once</h2>
+  <p class="sub">Free, and your Discord doesn't need the bot.</p>
+
+  <ol class="steps">
+    <li id="s-player">
+      <h3>Sign in and link your gamertag</h3>
+      <p>Sign in with Discord, then type your gamertag on the <a href="/">home page</a>. Already did
+      <code>/trackme</code> with the bot? It's linked.</p>
+    </li>
+    <li id="s-app">
+      <h3>Get the app</h3>
+      <p>It's this site, on your phone's Home Screen. <strong>iPhone:</strong> in Safari, tap Share, then
+      <strong>Add to Home Screen</strong>. <strong>Android:</strong> in Chrome, open the menu ⋮, then
+      <strong>Install app</strong>.</p>
+      <p>Open it once and sign in: that's what turns streaming on.</p>
+    </li>
+    <li id="s-twitch">
+      <h3>Add your Twitch channel</h3>
+      <p>Tap your avatar, then <strong>🎥 Add my Twitch channel</strong>. Type your channel name and save.
+      There's no Twitch password to give.</p>
+    </li>
+  </ol>
+</section>
+
+<section id="every">
+  <h2>Every time you play</h2>
+  <p class="sub">Two taps, on your phone or your computer.</p>
+  <ul class="features">
+    <li><strong>🔴 Start live stream</strong><span>Go live on Twitch, then tap it under your avatar. Your page fills in with your next lobby.</span></li>
+    <li><strong>🔗 Share the link</strong><span>It never changes, so it can stay in your Twitch panels. Teammates with Live streams on in 🔔 Notifications get it on their own.</span></li>
+    <li><strong>⏹️ Stop live stream</strong><span>When you're done. Forget, and it stops by itself half an hour after your channel goes offline.</span></li>
+  </ul>
+</section>
+
+<section id="help">
+  <h2>Something's off?</h2>
+  <details class="help"><summary>The score is missing or wrong</summary>
+    <p>The bot reads the game's own screen. Stream it full screen, and keep your webcam and overlays off
+    the score bug.</p>
+  </details>
+  <details class="help"><summary>I don't see “Add my Twitch channel”</summary>
+    <p>Open the app itself, from your Home Screen, signed in and with your gamertag linked. Then close the
+    menu and reload the page.</p>
+  </details>
+  <details class="help"><summary>It says every live stream is taken</summary>
+    <p>Only so many streams can be read at once. Leave yours started: it begins on its own as soon as a
+    spot frees up.</p>
+  </details>
+  <details class="help"><summary>My link opens a teammate's page</summary>
+    <p>You're both streaming the same game, and it's read once. Yours takes over if theirs stops.</p>
+  </details>
+  <p>Anything else, <a href="https://discord.gg/xJgUDyUhtP">ask in the support server</a>.</p>
+</section>
+
+</div></main>
+
+<footer class="foot"><div class="wrap">
+  <p>Elvi's Team Tracker is an independent personal project. Not affiliated with, endorsed by, or
+  connected to Electronic Arts, Discord or Twitch. EA SPORTS and NHL are trademarks of their respective
+  owners.</p>
+  <p><a href="/changelog/">What's new</a> · <a href="/terms/">Terms of Service</a> · <a href="/privacy/">Privacy Policy</a> · <a href="https://discord.gg/xJgUDyUhtP">Support</a></p>
+</div></footer>
+
+<script type="module">
+// The account button, as on every page; then the steps this player has done
+// already get their check, and the button goes to the next one.
+import { mountAuth, loginUrl, API_BASE } from '/leaderboards/auth.js?v=33';
+
+const next = document.getElementById('next');
+const note = document.getElementById('note');
+const done = (aId) => document.getElementById(aId).classList.add('done');
+const go = (aLabel, aHref, aNote = '') => {
+  next.textContent = aLabel;
+  next.href = aHref;
+  note.textContent = aNote;
+  next.classList.remove('wait');
+};
+
+const me = await mountAuth();
+if (!me.signedIn) {
+  go('Sign in with Discord', loginUrl('/golive/'));
+} else if (!me.gamertag) {
+  go('Link my gamertag', '/', 'Signed in. Your gamertag is next.');
+} else {
+  done('s-player');
+  try {
+    const r = await fetch(`${API_BASE}/me/stream`, { credentials: 'include', cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const s = (await r.json()).stream;
+    // elvis: read from OBS, he has no Twitch to add.
+    const house = s ? null : await fetch(`${API_BASE}/me/live/flyingelvi`, { credentials: 'include', cache: 'no-store' });
+    if (house?.ok && (await house.json()).owner) {
+      for (const id of ['s-app', 's-twitch']) done(id);
+      go('Open my live page', '/live/', 'You\'re all set: your stream is read from OBS.');
+    } else if (!s) {
+      const phone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      if (phone) go('Get the app', '/?install=1', 'Your gamertag is linked. The app is next.');
+      else go('Get the app', '#s-app', 'Your gamertag is linked. Next, open this page on your phone and get the app.');
+    } else {
+      done('s-app');
+      if (s.twitch) done('s-twitch');
+      if (!s.twitch) go('Add my Twitch channel', '/?stream=1', 'One step left.');
+      else go('Open My stream', '/?stream=1', `You're all set with twitch.tv/${s.twitch}.`);
+    }
+  } catch {
+    go('Open My stream', '/?stream=1');
+  }
+}
+</script>
+</body>
+</html>

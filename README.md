@@ -13,6 +13,7 @@ Privacy Policy.
 |---|---|
 | `/` | What the bot does, how to install it, the full command reference, and the permissions it asks for |
 | `/changelog/` | Release notes, newest first |
+| `/golive/` | How a player gets his own live page (Twitch), with the steps he has done checked; linked from `/live/` |
 | `/terms/` | Terms of Service |
 | `/privacy/` | Privacy Policy — field by field, what is stored and how to have it removed |
 | `/playercards/` | The player cards of those who opted in with the card's 🌐 Web button — **generated, never edited here** (see below) |

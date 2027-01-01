@@ -38,6 +38,10 @@ body {
 
 a { color: var(--accent); }
 a:hover { text-decoration: none; }
+/* A link in a text never breaks over two lines (elvis, Jan 1): it goes to the next one whole,
+   with its period. Keep a link's text short enough for a phone. */
+p a:not([class]), li a:not([class]), td a:not([class]) { white-space: nowrap; }
+@media (max-width: 380px) { .toc a:not([class]) { white-space: normal; } }
 
 .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 20px; }
 
@@ -226,6 +230,8 @@ code {
 }
 
 .cmds td:first-child { white-space: nowrap; width: 1%; }
+/* the legal tables: sentences in the first column, not commands */
+@media (min-width: 621px) { .legal .cmds td:first-child { white-space: normal; width: 42%; } }
 .cmds td:last-child { color: var(--fg-dim); padding-right: 0; }
 
 @media (max-width: 620px) {

@@ -1,0 +1,44 @@
+/* The site's tokens (assets/site.css), dark only: Discord is dark, and does not
+   tell the page its theme, only the phone's own (elvis, Dec 25). An Activity cannot
+   load a stylesheet from outside its own folder, so they are repeated here, with what
+   both the setup (panel.css) and the Manage page (its own app.css) stand on. */
+:root {
+  --bg: #0b0f14; --bg-elev: #131a22; --bg-sunk: #0e141b; --line: #24303c;
+  --fg: #e6edf3; --fg-dim: #8b98a5; --accent: #4cc2ff; --accent-soft: rgba(76, 194, 255, .12);
+  --on-accent: #04121c; --ok: #2fd88a; --bad: #ef5350; --warn: #f0b849; --radius: 12px;
+  color-scheme: dark;
+  --strip: var(--discord-safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --top: var(--strip);
+}
+/* On a phone Discord lays its own strip (the server's name, Leave) over the top of
+   the page, 48 px measured on Android: the page starts under it, whatever Discord says. */
+:root.phone { --strip: max(var(--discord-safe-area-inset-top, 0px), env(safe-area-inset-top, 0px), 52px); }
+:root.phone .modal { padding-top: calc(var(--strip) + 16px); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select { font: inherit; }
+a { color: var(--accent); }
+
+/* The Manage page's frame, the way the site's /manage/ holds it. */
+#members .wrap { max-width: 1280px; margin: 0 auto; padding: var(--top) 20px 0; }
+body.manage-page { font: 16px/1.68 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.members-wait { color: var(--fg-dim); padding: 48px 0; }
+.members-none { padding: 64px 0; }
+.members-none h1 { margin: 0 0 8px; }
+
+/* The Playbook over the page (app.js), under the phone's Discord strip. */
+iframe.playbook { position: fixed; left: 0; right: 0; bottom: 0; top: 0; z-index: 1000; width: 100%; height: 100%; border: 0; padding-top: var(--strip); background: #0e141b; }
+iframe.playbook[hidden] { display: none; }
+body.in-playbook { overflow: hidden; }
+
+/* The site's own pages (Jan 1, 2027), and its header over ours (bar.html, app.js): in reach while a page
+   scrolls on a computer, as on the site; on a phone it scrolls away. Open, its frame covers the page for its menus. */
+:root { --bar: 59px; }
+:root.barred { --top: 0px; }
+iframe.site { position: fixed; left: 0; top: 0; width: 100%; height: 100%; border: 0; background: var(--bg);
+  padding-top: var(--strip); padding-bottom: var(--discord-safe-area-inset-bottom, 0px); }
+#bar { position: sticky; top: 0; z-index: 30; height: calc(var(--strip) + var(--bar)); padding-top: var(--strip); background: var(--bg-sunk); }
+:root.phone #bar { position: relative; }
+iframe.bar { display: block; width: 100%; height: var(--bar); border: 0; }
+#bar.open { z-index: 900; }
+#bar.open iframe.bar { height: calc(100vh - var(--strip)); }
